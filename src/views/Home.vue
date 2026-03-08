@@ -64,51 +64,91 @@
           class="log-content-wrap"
           @contextmenu="onLogWrapContextMenu"
           @mousedown="onLogWrapMouseDown"
+          @scroll="onLogContentScroll"
         >
-          <div class="log-content-inner">
-            <div class="log-line-nums" aria-hidden="true">
-              <span
-                v-for="(line, i) in logLines"
-                :key="i"
-                class="log-line-num"
-                :style="{ display: isLineFiltered(line) ? 'none' : undefined }"
-              >{{ i + 1 }}</span>
-            </div>
+          <div
+            class="log-content-inner"
+            :style="{ height: logInnerHeight + 'px' }"
+          >
+            <div class="log-virtual-spacer" :style="{ height: visibleLogStart * LOG_ROW_HEIGHT + 'px' }" aria-hidden="true" />
+            <template v-for="(line, idx) in visibleLogSlice" :key="visibleLogStart + idx">
             <div
-              class="log-content"
-              @click="onLogContentClick"
-              @mouseup="onLogContentMouseUp"
-              @dblclick="onLogContentDblclick"
+              class="log-row log-row-virtual"
+              :style="{
+                height: LOG_ROW_HEIGHT + 'px',
+                display: isLineFiltered(line) ? 'none' : undefined,
+              }"
             >
+              <span
+                class="log-line-num"
+                :class="{ 'log-line-num--error': isErrorLine(line) }"
+                aria-hidden="true"
+              >{{ visibleLogStart + idx + 1 }}</span>
               <div
-                v-for="(line, i) in logLines"
-                :key="i"
                 class="log-line"
+                :data-line-index="visibleLogStart + idx"
                 :class="{
-                  'log-line-double-click': logHighlightLineIndex === i,
+                  'log-line-double-click': logHighlightLineIndex === visibleLogStart + idx,
                   'log-line-error': isErrorLine(line),
                 }"
-                :style="{ display: isLineFiltered(line) ? 'none' : undefined }"
+                @click="onLogContentClick"
+                @mouseup="onLogContentMouseUp"
+                @dblclick="onLogContentDblclick"
               >
                 <span
                   v-for="(seg, j) in getHighlightSegments(
                     line,
                     selectedTerm,
-                    getCurrentFindRange(i),
-                    getSelectionRangeInLine(i),
+                    getCurrentFindRange(visibleLogStart + idx),
+                    getSelectionRangeInLine(visibleLogStart + idx),
+                    customHighlightKeywords,
                   )"
                   :key="j"
                   :class="{
                     'log-highlight': seg.highlight === 'red',
                     'log-highlight-green': seg.highlight === 'green',
                     'log-highlight-green-invoke': seg.highlight === 'greenInvoke',
+                    'log-highlight-green-custom0': seg.highlight === 'greenCustom0',
+                    'log-highlight-green-custom1': seg.highlight === 'greenCustom1',
+                    'log-highlight-green-custom2': seg.highlight === 'greenCustom2',
+                    'log-highlight-green-custom3': seg.highlight === 'greenCustom3',
+                    'log-highlight-green-custom4': seg.highlight === 'greenCustom4',
+                    'log-highlight-green-custom5': seg.highlight === 'greenCustom5',
+                    'log-highlight-green-custom6': seg.highlight === 'greenCustom6',
+                    'log-highlight-green-custom7': seg.highlight === 'greenCustom7',
+                    'log-highlight-green-custom8': seg.highlight === 'greenCustom8',
+                    'log-highlight-green-custom9': seg.highlight === 'greenCustom9',
                     'log-highlight-invoke': seg.highlight === 'invoke',
                     'log-highlight-current': seg.highlight === 'currentFind',
+                    'log-highlight-current-invoke': seg.highlight === 'currentFindInvoke',
+                    'log-highlight-current-custom0': seg.highlight === 'currentFindCustom0',
+                    'log-highlight-current-custom1': seg.highlight === 'currentFindCustom1',
+                    'log-highlight-current-custom2': seg.highlight === 'currentFindCustom2',
+                    'log-highlight-current-custom3': seg.highlight === 'currentFindCustom3',
+                    'log-highlight-current-custom4': seg.highlight === 'currentFindCustom4',
+                    'log-highlight-current-custom5': seg.highlight === 'currentFindCustom5',
+                    'log-highlight-current-custom6': seg.highlight === 'currentFindCustom6',
+                    'log-highlight-current-custom7': seg.highlight === 'currentFindCustom7',
+                    'log-highlight-current-custom8': seg.highlight === 'currentFindCustom8',
+                    'log-highlight-current-custom9': seg.highlight === 'currentFindCustom9',
+                    'log-highlight-custom0': seg.highlight === 'custom0',
+                    'log-highlight-custom1': seg.highlight === 'custom1',
+                    'log-highlight-custom2': seg.highlight === 'custom2',
+                    'log-highlight-custom3': seg.highlight === 'custom3',
+                    'log-highlight-custom4': seg.highlight === 'custom4',
+                    'log-highlight-custom5': seg.highlight === 'custom5',
+                    'log-highlight-custom6': seg.highlight === 'custom6',
+                    'log-highlight-custom7': seg.highlight === 'custom7',
+                    'log-highlight-custom8': seg.highlight === 'custom8',
+                    'log-highlight-custom9': seg.highlight === 'custom9',
                   }"
                   >{{ seg.text }}</span
                 >
               </div>
             </div>
+            </template>
+            <div class="log-virtual-spacer" :style="{ height: (logLineCount - visibleLogEnd) * LOG_ROW_HEIGHT + 'px' }" aria-hidden="true" />
+            <div class="log-virtual-spacer log-bottom-padding" :style="{ height: logWrapClientHeight + 'px' }" aria-hidden="true" />
           </div>
         </div>
       </div>
@@ -123,15 +163,23 @@
         class="main-upload-input"
         @change="onFileInputChange"
       />
-      <button
-        type="button"
-        class="main-upload-btn"
-        aria-label="上传文件"
-        title="点击或拖拽文件到页面即可上传"
-        @click="fileInputRef?.click()"
-      >
-        +
-      </button>
+      <div class="main-float-button-wrap">
+        <n-float-button style="  background: #fff;
+  color: #333;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);" position="relative" type="primary" menu-trigger="hover" :right="24" :bottom="24">
+          <img src="/vite.svg" alt="" class="float-menu-icon" />
+          <template #menu>
+            <n-float-button style="background: #2080f0;;" shape="square" type="primary" @click="fileInputRef?.click()">
+              <img :src="uploadSvg" alt="" class="float-menu-icon" />
+              <span style="font-size: 8px;">上传日志</span>
+            </n-float-button>
+            <n-float-button style="background: #2080f0;;" shape="square" type="primary" @click="onDownloadPlugin">
+              <img :src="uploadSvg" alt="" class="float-menu-icon float-menu-icon--rotate180" />
+              <span style="font-size: 8px;">下载插件</span>
+            </n-float-button>
+          </template>
+        </n-float-button>
+      </div>
     </div>
 
     <!-- 查找弹框：可拖动，布局参考 Cursor 查找框 -->
@@ -227,7 +275,7 @@
               <label class="find-dialog-label">过滤关键字</label>
               <span
                 class="find-dialog-hint"
-                :title="'1.多个关键字用,或，隔开，点击确认过滤后，含关键字的行将隐藏\n2.若去除过滤，需清空输入框并点击重置按钮'"
+                title="1. 支持输入字符或正则表达式，用 , 或 ，隔开即可&#10;2. 点击确认过滤后，含关键字的行将隐藏&#10;3. 若去除过滤，需清空输入框并点击重置"
               >?</span>
               <div class="find-dialog-filter-wrap">
                 <n-input
@@ -235,7 +283,7 @@
                   type="text"
                   clearable
                   class="find-dialog-input"
-                  placeholder="输入关键字前，请鼠标悬浮问号图标查看提示"
+                  placeholder="支持字符或正则，用 , 或 ，隔开"
                   @update:value="(v) => (filterKeywordInput = v != null ? String(v) : '')"
                   @keydown.enter="applyFilterKeywords"
                 />
@@ -244,26 +292,49 @@
               </div>
             </div>
 
+            <div class="find-dialog-row find-dialog-row-custom-highlight">
+              <label class="find-dialog-label">自定义高亮关键字</label>
+              <span
+                class="find-dialog-hint"
+                title="1. 支持输入字符或正则表达式，用 , 或 ，隔开即可，最多 10 个&#10;2. 点击确认高亮后生效&#10;3. 点击重置清空"
+              >?</span>
+              <div class="find-dialog-filter-wrap">
+                <n-input
+                  :value="customHighlightInput"
+                  type="text"
+                  clearable
+                  class="find-dialog-input"
+                  placeholder="支持字符或正则，用 , 或 ，隔开"
+                  @update:value="(v) => (customHighlightInput = v != null ? String(v) : '')"
+                  @keydown.enter="applyCustomHighlight"
+                />
+                <n-button class="find-dialog-btn" @click="clearCustomHighlight">重置</n-button>
+                <n-button type="info" class="find-dialog-btn" @click="applyCustomHighlight">确认高亮</n-button>
+              </div>
+            </div>
+
             <div class="find-dialog-main">
               <div class="find-dialog-options">
-                <label><input type="checkbox" v-model="findBackward" /> 反向查找</label>
-                <label><input type="checkbox" v-model="findWholeWord" /> 全词匹配(W)</label>
-                <label><input type="checkbox" v-model="findMatchCase" /> 匹配大小写(C)</label>
-                <label><input type="checkbox" v-model="findWrap" /> 循环查找(P)</label>
+                <n-checkbox v-model:checked="findBackward">反向查找</n-checkbox>
+                <n-checkbox v-model:checked="findWholeWord">全词匹配(W)</n-checkbox>
+                <n-checkbox v-model:checked="findMatchCase">匹配大小写(C)</n-checkbox>
+                <n-checkbox v-model:checked="findWrap">循环查找(P)</n-checkbox>
                 <div class="find-dialog-mode">
                   <span class="find-dialog-mode-label">查找模式:</span>
-                  <label><input type="radio" v-model="findMode" value="normal" /> 普通(N)</label>
-                  <label><input type="radio" v-model="findMode" value="extended" /> 扩展(X) (\n, \r, \t, \0, \x...)</label>
+                  <n-radio-group v-model:value="findMode" class="find-dialog-mode-radios">
+                    <n-radio value="normal">普通(N)</n-radio>
+                    <n-radio value="extended">扩展(X) (\n, \r, \t, \0, \x...)</n-radio>
+                    <n-radio value="regex">正则表达式(G)</n-radio>
+                  </n-radio-group>
                   <span class="find-dialog-mode-regex">
-                    <label><input type="radio" v-model="findMode" value="regex" /> 正则表达式(G)</label>
-                    <label><input type="checkbox" v-model="findDotAll" /> . 号匹配换行符</label>
+                    <n-checkbox v-model:checked="findDotAll" :disabled="findMode !== 'regex'">. 号匹配换行符</n-checkbox>
                   </span>
                 </div>
               </div>
 
-              <div class="find-dialog-middle">
-                <label><input type="checkbox" v-model="findInSelection" /> 选取范围内(I)</label>
-              </div>
+              <!-- <div class="find-dialog-middle">
+                <n-checkbox v-model:checked="findInSelection">选取范围内(I)</n-checkbox>
+              </div> -->
 
               <div class="find-dialog-buttons">
                 <div class="find-dialog-btn-row">
@@ -281,10 +352,12 @@
             </div>
 
             <div class="find-dialog-transparency">
-              <label><input type="checkbox" v-model="findTransparencyEnabled" /> 透明度(Y)</label>
+              <n-checkbox v-model:checked="findTransparencyEnabled">透明度(Y)</n-checkbox>
               <div class="find-dialog-transparency-opts">
-                <label><input type="radio" v-model="findTransparencyWhen" value="blur" /> 失去焦点后</label>
-                <label><input type="radio" v-model="findTransparencyWhen" value="always" /> 始终</label>
+                <n-radio-group v-model:value="findTransparencyWhen">
+                  <n-radio value="blur">失去焦点后</n-radio>
+                  <n-radio value="always">始终</n-radio>
+                </n-radio-group>
               </div>
               <input
                 v-model.number="findTransparencyValue"
@@ -292,6 +365,7 @@
                 min="0"
                 max="100"
                 class="find-dialog-slider"
+                :disabled="!findTransparencyEnabled"
               />
             </div>
           </div>
@@ -360,46 +434,218 @@
                         <template #header>
                           <span class="search-results-file-header">{{ file.fileName }} (匹配{{ file.matchCount }}次)</span>
                         </template>
-                        <div class="search-results-list">
-                          <div
-                            v-for="row in file.lines"
-                            :key="file.fileName + '-' + row.lineIndex"
-                            class="search-results-line"
-                            :class="{ 'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === file.fileName }"
-                            @click="onSearchResultRowClick(row.lineIndex, file.fileName)"
-                          >
-                            <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
-                            <span class="search-results-line-content">
-                              <span
-                                v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges)"
-                                :key="j"
-                                :class="{ 'search-results-highlight': seg.highlight }"
-                              >{{ seg.text }}</span>
-                            </span>
-                          </div>
+                        <div
+                          class="search-results-list"
+                          :class="{ 'search-results-list-virtual': file.lines.length > SEARCH_VIRTUAL_THRESHOLD }"
+                          :style="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? { maxHeight: '400px', overflowY: 'auto' } : {}"
+                          :data-search-list-key="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? getSearchListKey(entry.id, file.fileName) : null"
+                          @scroll="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? onSearchListScroll($event, entry.id, file.fileName, file.lines.length) : null"
+                        >
+                          <template v-if="file.lines.length > SEARCH_VIRTUAL_THRESHOLD">
+                            <div class="search-results-list-inner" :style="{ height: file.lines.length * SEARCH_ROW_HEIGHT + 'px' }">
+                              <div class="search-results-virtual-spacer" :style="{ height: getSearchVisibleSlice(entry.id, file.fileName, file.lines).start * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
+                              <div
+                                v-for="row in getSearchVisibleSlice(entry.id, file.fileName, file.lines).slice"
+                                :key="file.fileName + '-' + row.lineIndex"
+                                class="search-results-line"
+                                :class="{
+                                  'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === file.fileName,
+                                  'search-results-line-error': isErrorLine(row.lineText),
+                                }"
+                                @click="onSearchResultRowClick(row.lineIndex, file.fileName)"
+                              >
+                                <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                                <span class="search-results-line-content">
+                                  <span
+                                    v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
+                                    :key="j"
+                                    :class="{
+                                      'search-results-highlight': seg.highlight === 'search',
+                                      'search-results-highlight-invoke': seg.highlight === 'searchInvoke',
+                                      'search-results-highlight-custom0': seg.highlight === 'searchCustom0',
+                                      'search-results-highlight-custom1': seg.highlight === 'searchCustom1',
+                                      'search-results-highlight-custom2': seg.highlight === 'searchCustom2',
+                                      'search-results-highlight-custom3': seg.highlight === 'searchCustom3',
+                                      'search-results-highlight-custom4': seg.highlight === 'searchCustom4',
+                                      'search-results-highlight-custom5': seg.highlight === 'searchCustom5',
+                                      'search-results-highlight-custom6': seg.highlight === 'searchCustom6',
+                                      'search-results-highlight-custom7': seg.highlight === 'searchCustom7',
+                                      'search-results-highlight-custom8': seg.highlight === 'searchCustom8',
+                                      'search-results-highlight-custom9': seg.highlight === 'searchCustom9',
+                                      'search-results-invoke': seg.highlight === 'invoke',
+                                      'search-results-error': seg.highlight === 'error',
+                                      'search-results-custom0': seg.highlight === 'custom0',
+                                      'search-results-custom1': seg.highlight === 'custom1',
+                                      'search-results-custom2': seg.highlight === 'custom2',
+                                      'search-results-custom3': seg.highlight === 'custom3',
+                                      'search-results-custom4': seg.highlight === 'custom4',
+                                      'search-results-custom5': seg.highlight === 'custom5',
+                                      'search-results-custom6': seg.highlight === 'custom6',
+                                      'search-results-custom7': seg.highlight === 'custom7',
+                                      'search-results-custom8': seg.highlight === 'custom8',
+                                      'search-results-custom9': seg.highlight === 'custom9',
+                                    }"
+                                  >{{ seg.text }}</span>
+                                </span>
+                              </div>
+                              <div class="search-results-virtual-spacer" :style="{ height: (file.lines.length - getSearchVisibleSlice(entry.id, file.fileName, file.lines).end) * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
+                            </div>
+                          </template>
+                          <template v-else>
+                            <div
+                              v-for="row in file.lines"
+                              :key="file.fileName + '-' + row.lineIndex"
+                              class="search-results-line"
+                              :class="{
+                                'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === file.fileName,
+                                'search-results-line-error': isErrorLine(row.lineText),
+                              }"
+                              @click="onSearchResultRowClick(row.lineIndex, file.fileName)"
+                            >
+                              <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                              <span class="search-results-line-content">
+                                <span
+                                  v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
+                                  :key="j"
+                                    :class="{
+                                    'search-results-highlight': seg.highlight === 'search',
+                                    'search-results-highlight-invoke': seg.highlight === 'searchInvoke',
+                                    'search-results-highlight-custom0': seg.highlight === 'searchCustom0',
+                                    'search-results-highlight-custom1': seg.highlight === 'searchCustom1',
+                                    'search-results-highlight-custom2': seg.highlight === 'searchCustom2',
+                                    'search-results-highlight-custom3': seg.highlight === 'searchCustom3',
+                                    'search-results-highlight-custom4': seg.highlight === 'searchCustom4',
+                                    'search-results-highlight-custom5': seg.highlight === 'searchCustom5',
+                                    'search-results-highlight-custom6': seg.highlight === 'searchCustom6',
+                                    'search-results-highlight-custom7': seg.highlight === 'searchCustom7',
+                                    'search-results-highlight-custom8': seg.highlight === 'searchCustom8',
+                                    'search-results-highlight-custom9': seg.highlight === 'searchCustom9',
+                                    'search-results-invoke': seg.highlight === 'invoke',
+                                    'search-results-error': seg.highlight === 'error',
+                                    'search-results-custom0': seg.highlight === 'custom0',
+                                    'search-results-custom1': seg.highlight === 'custom1',
+                                    'search-results-custom2': seg.highlight === 'custom2',
+                                    'search-results-custom3': seg.highlight === 'custom3',
+                                    'search-results-custom4': seg.highlight === 'custom4',
+                                    'search-results-custom5': seg.highlight === 'custom5',
+                                    'search-results-custom6': seg.highlight === 'custom6',
+                                    'search-results-custom7': seg.highlight === 'custom7',
+                                    'search-results-custom8': seg.highlight === 'custom8',
+                                    'search-results-custom9': seg.highlight === 'custom9',
+                                  }"
+                                >{{ seg.text }}</span>
+                              </span>
+                            </div>
+                          </template>
                         </div>
                       </n-collapse-item>
                     </n-collapse>
                   </template>
                   <template v-else>
                     <div class="search-results-file">{{ entry.fileName }} (匹配{{ entry.matchCount }}次)</div>
-                    <div class="search-results-list">
-                      <div
-                        v-for="row in entry.lines"
-                        :key="row.lineIndex"
-                        class="search-results-line"
-                        :class="{ 'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === entry.fileName }"
-                        @click="onSearchResultRowClick(row.lineIndex, entry.fileName)"
-                      >
-                        <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
-                        <span class="search-results-line-content">
-                          <span
-                            v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges)"
-                            :key="j"
-                            :class="{ 'search-results-highlight': seg.highlight }"
-                          >{{ seg.text }}</span>
-                        </span>
-                      </div>
+                    <div
+                      class="search-results-list"
+                      :class="{ 'search-results-list-virtual': entry.lines.length > SEARCH_VIRTUAL_THRESHOLD }"
+                      :style="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? { maxHeight: '400px', overflowY: 'auto' } : {}"
+                      :data-search-list-key="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? getSearchListKey(entry.id, entry.fileName) : null"
+                      @scroll="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? onSearchListScroll($event, entry.id, entry.fileName, entry.lines.length) : null"
+                    >
+                      <template v-if="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD">
+                        <div class="search-results-list-inner" :style="{ height: entry.lines.length * SEARCH_ROW_HEIGHT + 'px' }">
+                          <div class="search-results-virtual-spacer" :style="{ height: getSearchVisibleSlice(entry.id, entry.fileName, entry.lines).start * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
+                          <div
+                            v-for="row in getSearchVisibleSlice(entry.id, entry.fileName, entry.lines).slice"
+                            :key="row.lineIndex"
+                            class="search-results-line"
+                            :class="{
+                              'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === entry.fileName,
+                              'search-results-line-error': isErrorLine(row.lineText),
+                            }"
+                            @click="onSearchResultRowClick(row.lineIndex, entry.fileName)"
+                          >
+                            <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                            <span class="search-results-line-content">
+                              <span
+                                v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
+                                :key="j"
+                                    :class="{
+                                    'search-results-highlight': seg.highlight === 'search',
+                                    'search-results-highlight-invoke': seg.highlight === 'searchInvoke',
+                                    'search-results-highlight-custom0': seg.highlight === 'searchCustom0',
+                                    'search-results-highlight-custom1': seg.highlight === 'searchCustom1',
+                                    'search-results-highlight-custom2': seg.highlight === 'searchCustom2',
+                                    'search-results-highlight-custom3': seg.highlight === 'searchCustom3',
+                                    'search-results-highlight-custom4': seg.highlight === 'searchCustom4',
+                                    'search-results-highlight-custom5': seg.highlight === 'searchCustom5',
+                                    'search-results-highlight-custom6': seg.highlight === 'searchCustom6',
+                                    'search-results-highlight-custom7': seg.highlight === 'searchCustom7',
+                                    'search-results-highlight-custom8': seg.highlight === 'searchCustom8',
+                                    'search-results-highlight-custom9': seg.highlight === 'searchCustom9',
+                                    'search-results-invoke': seg.highlight === 'invoke',
+                                    'search-results-error': seg.highlight === 'error',
+                                    'search-results-custom0': seg.highlight === 'custom0',
+                                  'search-results-custom1': seg.highlight === 'custom1',
+                                  'search-results-custom2': seg.highlight === 'custom2',
+                                  'search-results-custom3': seg.highlight === 'custom3',
+                                  'search-results-custom4': seg.highlight === 'custom4',
+                                  'search-results-custom5': seg.highlight === 'custom5',
+                                  'search-results-custom6': seg.highlight === 'custom6',
+                                  'search-results-custom7': seg.highlight === 'custom7',
+                                  'search-results-custom8': seg.highlight === 'custom8',
+                                  'search-results-custom9': seg.highlight === 'custom9',
+                                }"
+                              >{{ seg.text }}</span>
+                            </span>
+                          </div>
+                          <div class="search-results-virtual-spacer" :style="{ height: (entry.lines.length - getSearchVisibleSlice(entry.id, entry.fileName, entry.lines).end) * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
+                        </div>
+                      </template>
+                      <template v-else>
+                        <div
+                          v-for="row in entry.lines"
+                          :key="row.lineIndex"
+                          class="search-results-line"
+                          :class="{
+                            'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === entry.fileName,
+                            'search-results-line-error': isErrorLine(row.lineText),
+                          }"
+                          @click="onSearchResultRowClick(row.lineIndex, entry.fileName)"
+                        >
+                          <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                          <span class="search-results-line-content">
+                            <span
+                              v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
+                              :key="j"
+                                    :class="{
+                                    'search-results-highlight': seg.highlight === 'search',
+                                    'search-results-highlight-invoke': seg.highlight === 'searchInvoke',
+                                    'search-results-highlight-custom0': seg.highlight === 'searchCustom0',
+                                    'search-results-highlight-custom1': seg.highlight === 'searchCustom1',
+                                    'search-results-highlight-custom2': seg.highlight === 'searchCustom2',
+                                    'search-results-highlight-custom3': seg.highlight === 'searchCustom3',
+                                    'search-results-highlight-custom4': seg.highlight === 'searchCustom4',
+                                    'search-results-highlight-custom5': seg.highlight === 'searchCustom5',
+                                    'search-results-highlight-custom6': seg.highlight === 'searchCustom6',
+                                    'search-results-highlight-custom7': seg.highlight === 'searchCustom7',
+                                    'search-results-highlight-custom8': seg.highlight === 'searchCustom8',
+                                    'search-results-highlight-custom9': seg.highlight === 'searchCustom9',
+                                    'search-results-invoke': seg.highlight === 'invoke',
+                                    'search-results-error': seg.highlight === 'error',
+                                    'search-results-custom0': seg.highlight === 'custom0',
+                                'search-results-custom1': seg.highlight === 'custom1',
+                                'search-results-custom2': seg.highlight === 'custom2',
+                                'search-results-custom3': seg.highlight === 'custom3',
+                                'search-results-custom4': seg.highlight === 'custom4',
+                                'search-results-custom5': seg.highlight === 'custom5',
+                                'search-results-custom6': seg.highlight === 'custom6',
+                                'search-results-custom7': seg.highlight === 'custom7',
+                                'search-results-custom8': seg.highlight === 'custom8',
+                                'search-results-custom9': seg.highlight === 'custom9',
+                              }"
+                            >{{ seg.text }}</span>
+                          </span>
+                        </div>
+                      </template>
                     </div>
                   </template>
                 </div>
@@ -414,10 +660,23 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from "vue";
-import { getHighlightSegments, isErrorLine } from "../utils/errorCodePatterns";
+import { useMessage } from "naive-ui";
+import { getHighlightSegments, isErrorLine, getCustomHighlightRanges } from "../utils/errorCodePatterns";
+import uploadSvg from "../assets/上传.svg";
+
+const PLUGIN_DOWNLOAD_URL = "https://dev.bairuitech.cn:18036/loganalyzer/plugin/log-analyze.zip";
+
+function onDownloadPlugin() {
+  window.open(PLUGIN_DOWNLOAD_URL, "_blank", "noopener,noreferrer");
+}
 
 const findInputRef = ref(null);
 const logContentWrapRef = ref(null);
+/** 虚拟滚动：单行高度(px)、上下预渲染行数 */
+const LOG_ROW_HEIGHT = 22;
+const LOG_OVERSCAN = 60;
+const logVisibleStart = ref(0);
+const logVisibleEnd = ref(100);
 const files = ref([]);
 const selectedFile = ref(null);
 
@@ -615,10 +874,15 @@ function commitFindInput() {
 const filterKeywordInput = ref("");
 const filterKeywords = ref([]);
 
+const customHighlightInput = ref("");
+/** 确认高亮后生效的自定义高亮关键字列表，最多 10 个 */
+const customHighlightKeywords = ref([]);
+
+/** 按逗号、全角逗号、“或”“或者”分割，每段可能是正则或字面量 */
 function parseFilterKeywords(str) {
   if (!str || typeof str !== "string") return [];
   return str
-    .split(/[,\，]/)
+    .split(/[,\，]|或者|或/)
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -637,10 +901,29 @@ function clearAllFilters() {
   clearFilterKeywords();
 }
 
-/** 该行是否因包含过滤关键字而被隐藏 */
+/** 尝试将字符串当作正则使用，无效则按字面量匹配 */
+function matchKeywordAsRegex(line, kw) {
+  try {
+    const re = new RegExp(kw);
+    return re.test(line);
+  } catch {
+    return line.includes(kw);
+  }
+}
+
+/** 该行是否因包含过滤关键字而被隐藏（每项可为正则或字面量） */
 function isLineFiltered(line) {
   if (!filterKeywords.value.length) return false;
-  return filterKeywords.value.some((kw) => line.includes(kw));
+  return filterKeywords.value.some((kw) => matchKeywordAsRegex(line, kw));
+}
+
+function applyCustomHighlight() {
+  customHighlightKeywords.value = parseFilterKeywords(customHighlightInput.value).slice(0, 10);
+}
+
+function clearCustomHighlight() {
+  customHighlightInput.value = "";
+  customHighlightKeywords.value = [];
 }
 
 const findBackward = ref(false);
@@ -675,6 +958,12 @@ const SEARCH_RESULT_FILE_SEP = "::";
 const logHighlightLineIndex = ref(null);
 const searchResultsPanelHeight = ref(320);
 const searchResultsCollapseWrapRef = ref(null);
+/** 搜索结果虚拟滚动：单行高度、预渲染行数、启用虚拟滚动的最小行数 */
+const SEARCH_ROW_HEIGHT = 28;
+const SEARCH_OVERSCAN = 30;
+const SEARCH_VIRTUAL_THRESHOLD = 80;
+/** 每个列表的可见区间 key: entryId::fileName 或 entryId */
+const searchVisibleRanges = ref({});
 const SEARCH_RESULTS_MIN_H = 120;
 const SEARCH_RESULTS_MAX_H = () => Math.max(SEARCH_RESULTS_MIN_H, window.innerHeight * 0.9);
 let searchResultsResize = null;
@@ -721,10 +1010,9 @@ function onLogContentClick(e) {
   selectedTerm.value = "";
   selectedTermRange.value = null;
   const lineEl = e.target && e.target.closest ? e.target.closest(".log-line") : null;
-  if (lineEl && logContentWrapRef.value) {
-    const lineEls = logContentWrapRef.value.querySelectorAll(".log-content .log-line");
-    const idx = Array.from(lineEls).indexOf(lineEl);
-    if (idx >= 0) logHighlightLineIndex.value = idx;
+  if (lineEl) {
+    const idx = parseInt(lineEl.getAttribute("data-line-index"), 10);
+    if (!Number.isNaN(idx) && idx >= 0) logHighlightLineIndex.value = idx;
     else logHighlightLineIndex.value = searchResultsClickedLineIndex.value;
   } else {
     logHighlightLineIndex.value = searchResultsClickedLineIndex.value;
@@ -749,28 +1037,28 @@ function onLogContentMouseUp() {
       if (lineEl && focus) {
         const focusLineEl = (focus.nodeType === Node.TEXT_NODE ? focus.parentElement : focus).closest(".log-line");
         if (focusLineEl === lineEl) {
-          const lineParent = lineEl.parentElement;
-          const allLines = lineParent ? lineParent.querySelectorAll(".log-line") : [];
-          const lineIndex = Array.from(allLines).indexOf(lineEl);
-          const r = document.createRange();
-          r.setStart(lineEl, 0);
-          r.setEnd(sel.anchorNode, sel.anchorOffset);
-          const anchorOff = r.toString().length;
-          r.setStart(lineEl, 0);
-          r.setEnd(sel.focusNode, sel.focusOffset);
-          const focusOff = r.toString().length;
-          const start = Math.min(anchorOff, focusOff);
-          const end = Math.max(anchorOff, focusOff);
-          rangeInfo = { lineIndex, start, end };
+          const lineIndex = parseInt(lineEl.getAttribute("data-line-index"), 10);
+          if (!Number.isNaN(lineIndex) && lineIndex >= 0) {
+            const r = document.createRange();
+            r.setStart(lineEl, 0);
+            r.setEnd(sel.anchorNode, sel.anchorOffset);
+            const anchorOff = r.toString().length;
+            r.setStart(lineEl, 0);
+            r.setEnd(sel.focusNode, sel.focusOffset);
+            const focusOff = r.toString().length;
+            const start = Math.min(anchorOff, focusOff);
+            const end = Math.max(anchorOff, focusOff);
+            rangeInfo = { lineIndex, start, end };
+          }
         } else {
-          const lineParent = lineEl.parentElement;
-          const allLines = lineParent ? lineParent.querySelectorAll(".log-line") : [];
-          const lineIndex = Array.from(allLines).indexOf(lineEl);
-          const r = document.createRange();
-          r.setStart(lineEl, 0);
-          r.setEnd(sel.anchorNode, sel.anchorOffset);
-          const start = r.toString().length;
-          rangeInfo = { lineIndex, start, end: start + captured.length };
+          const lineIndex = parseInt(lineEl.getAttribute("data-line-index"), 10);
+          if (!Number.isNaN(lineIndex) && lineIndex >= 0) {
+            const r = document.createRange();
+            r.setStart(lineEl, 0);
+            r.setEnd(sel.anchorNode, sel.anchorOffset);
+            const start = r.toString().length;
+            rangeInfo = { lineIndex, start, end: start + captured.length };
+          }
         }
       }
     }
@@ -802,11 +1090,8 @@ function onLogContentDblclick() {
         : anchor
       ).closest(".log-line");
     if (lineEl) {
-      const lineParent = lineEl.parentElement;
-      const allLines = lineParent
-        ? lineParent.querySelectorAll(".log-line")
-        : [];
-      savedLineIndex = Array.from(allLines).indexOf(lineEl);
+      const idx = parseInt(lineEl.getAttribute("data-line-index"), 10);
+      savedLineIndex = Number.isNaN(idx) ? -1 : idx;
       const r = document.createRange();
       r.setStart(lineEl, 0);
       r.setEnd(sel.anchorNode, sel.anchorOffset);
@@ -819,9 +1104,10 @@ function onLogContentDblclick() {
   logHighlightLineIndex.value = savedLineIndex;
   nextTick(() => {
     if (!wrap || savedLineIndex < 0) return;
-    const lineEls = wrap.querySelectorAll(".log-content .log-line");
-    const lineEl = lineEls[savedLineIndex];
-    if (!lineEl) return;
+    ensureLogLineInView(savedLineIndex);
+    nextTick(() => {
+      const lineEl = wrap.querySelector(`.log-line[data-line-index="${savedLineIndex}"]`);
+      if (!lineEl) return;
     const startInfo = getNodeAtCharOffset(lineEl, savedOffsetInLine);
     const endInfo = getNodeAtCharOffset(lineEl, savedOffsetInLine + text.length);
     if (startInfo && endInfo) {
@@ -832,6 +1118,7 @@ function onLogContentDblclick() {
       s.removeAllRanges();
       s.addRange(range);
     }
+    });
   });
 }
 
@@ -968,11 +1255,7 @@ function findNext() {
   currentFindMatch.value = match
     ? { lineIndex: match.lineIndex, start: match.start, end: match.end }
     : null;
-  if (match && logContentWrapRef.value) {
-    const lineEls = logContentWrapRef.value.querySelectorAll(".log-line");
-    const el = lineEls[match.lineIndex];
-    if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
-  }
+  if (match) scrollToLogLine(match.lineIndex);
 }
 
 function findPrevious() {
@@ -1116,44 +1399,93 @@ function clearSearchResultsHistory() {
   expandedSearchResultFileNames.value = [];
 }
 
-/** 将一行按匹配范围拆成片段，用于搜索结果里高亮关键字 */
-function getSearchResultSegments(lineText, ranges) {
-  if (!ranges || ranges.length === 0) return [{ text: lineText, highlight: false }];
-  const merged = [];
+/** Invoke 在行内的所有区间（与主日志一致，仅匹配 "Invoke"） */
+function getInvokeRanges(lineText) {
+  if (!lineText || typeof lineText !== "string") return [];
+  const ranges = [];
   let pos = 0;
-  for (const { start, end } of ranges) {
-    if (start > pos) merged.push({ start: pos, end: start, highlight: false });
-    merged.push({ start, end, highlight: true });
-    pos = Math.max(pos, end);
+  let i;
+  while ((i = lineText.indexOf("Invoke", pos)) !== -1) {
+    ranges.push({ start: i, end: i + 6, type: "invoke" });
+    pos = i + 6;
   }
-  if (pos < lineText.length) merged.push({ start: pos, end: lineText.length, highlight: false });
-  return merged.map(({ start, end, highlight }) => ({
-    text: lineText.slice(start, end),
-    highlight,
-  }));
+  return ranges;
+}
+
+/** 将一行按搜索匹配 + Invoke + 自定义高亮 + 错误行拆成片段；重叠时搜索优先，命中为关键字时用组合类型保留字号字重 */
+function getSearchResultSegments(lineText, ranges, customKeywords) {
+  const invokeRanges = getInvokeRanges(lineText);
+  const customRanges = getCustomHighlightRanges(lineText, customKeywords || []);
+  const searchRanges = (ranges || []).map((r) => {
+    let type = "search";
+    if (invokeRanges.some((ir) => r.start < ir.end && r.end > ir.start)) type = "searchInvoke";
+    else {
+      const custom = customRanges.find((cr) => r.start < cr.end && r.end > cr.start);
+      if (custom) type = "search" + custom.type.charAt(0).toUpperCase() + custom.type.slice(1);
+    }
+    return { start: r.start, end: r.end, type };
+  });
+  const typeOrder = { search: 0, searchInvoke: 0, searchCustom0: 0, searchCustom1: 0, searchCustom2: 0, searchCustom3: 0, searchCustom4: 0, searchCustom5: 0, searchCustom6: 0, searchCustom7: 0, searchCustom8: 0, searchCustom9: 0, invoke: 1, custom0: 2, custom1: 2, custom2: 2, custom3: 2, custom4: 2, custom5: 2, custom6: 2, custom7: 2, custom8: 2, custom9: 2 };
+  const all = [...searchRanges, ...invokeRanges, ...customRanges].sort(
+    (a, b) => a.start - b.start || (typeOrder[a.type] ?? 2) - (typeOrder[b.type] ?? 2)
+  );
+  const isError = isErrorLine(lineText);
+  const defaultHighlight = isError ? "error" : false;
+  let pos = 0;
+  const segments = [];
+  for (const { start, end, type } of all) {
+    const s = Math.max(start, pos);
+    if (s >= end) continue;
+    if (pos < s) segments.push({ text: lineText.slice(pos, s), highlight: defaultHighlight });
+    segments.push({ text: lineText.slice(s, end), highlight: type });
+    pos = end;
+  }
+  if (pos < lineText.length) segments.push({ text: lineText.slice(pos), highlight: defaultHighlight });
+  return segments.length ? segments : [{ text: lineText, highlight: defaultHighlight }];
 }
 
 function scrollToLogLine(lineIndex) {
   const wrap = logContentWrapRef.value;
   if (!wrap) return;
-  const lineEls = wrap.querySelectorAll(".log-content .log-line");
-  const el = lineEls[lineIndex];
-  if (!el) return;
-  if (searchResultsVisible.value && searchResultsPanelHeight.value > 0) {
-    const panelH = searchResultsPanelHeight.value;
+  ensureLogLineInView(lineIndex);
+  nextTick(() => {
+    const total = logLines.value.length;
+    if (lineIndex < 0 || lineIndex >= total) return;
+    const panelH = searchResultsVisible.value && searchResultsPanelHeight.value > 0 ? searchResultsPanelHeight.value : 0;
     const wrapRect = wrap.getBoundingClientRect();
-    const visibleBottom = Math.min(wrapRect.bottom, window.innerHeight - panelH);
+    const visibleBottom = panelH ? Math.min(wrapRect.bottom, window.innerHeight - panelH) : wrapRect.bottom;
     const visibleHeight = visibleBottom - wrapRect.top;
-    if (visibleHeight > 0) {
-      const visibleCenterY = wrapRect.top + visibleHeight / 2;
-      const lineRect = el.getBoundingClientRect();
-      const lineCenterY = lineRect.top + lineRect.height / 2;
-      const scrollDelta = lineCenterY - visibleCenterY;
-      wrap.scrollTo({ top: wrap.scrollTop + scrollDelta, behavior: "smooth" });
-      return;
-    }
-  }
-  el.scrollIntoView({ block: "center", behavior: "smooth" });
+    const targetScrollTop = lineIndex * LOG_ROW_HEIGHT - visibleHeight / 2 + LOG_ROW_HEIGHT / 2;
+    const maxScroll = Math.max(0, logInnerHeight.value - wrap.clientHeight);
+    wrap.scrollTo({ top: Math.max(0, Math.min(maxScroll, targetScrollTop)), behavior: "smooth" });
+  });
+}
+
+function getSearchListKey(entryId, fileName) {
+  return fileName != null ? `${entryId}::${fileName}` : String(entryId);
+}
+
+function getSearchVisibleSlice(entryId, fileName, lines) {
+  if (!lines || lines.length === 0) return { start: 0, end: 0, slice: [] };
+  if (lines.length <= SEARCH_VIRTUAL_THRESHOLD) return { start: 0, end: lines.length, slice: lines };
+  const key = getSearchListKey(entryId, fileName);
+  let range = searchVisibleRanges.value[key];
+  if (!range) range = { start: 0, end: 80 };
+  const start = Math.max(0, range.start);
+  const end = Math.min(lines.length, range.end);
+  return { start, end, slice: lines.slice(start, end) };
+}
+
+function onSearchListScroll(e, entryId, fileName, lineCount) {
+  if (lineCount <= SEARCH_VIRTUAL_THRESHOLD) return;
+  const el = e.target;
+  const scrollTop = el.scrollTop;
+  const clientHeight = el.clientHeight;
+  const start = Math.max(0, Math.floor(scrollTop / SEARCH_ROW_HEIGHT) - SEARCH_OVERSCAN);
+  const visibleCount = Math.ceil(clientHeight / SEARCH_ROW_HEIGHT) + 2 * SEARCH_OVERSCAN;
+  const end = Math.min(lineCount, start + visibleCount);
+  const key = getSearchListKey(entryId, fileName);
+  searchVisibleRanges.value = { ...searchVisibleRanges.value, [key]: { start, end } };
 }
 
 function onSearchResultRowClick(lineIndex, fileName) {
@@ -1193,10 +1525,15 @@ watch(findDialogVisible, async (visible) => {
     findCurrentIndex = -1;
     findDialogOpacity.value = 1;
     findHistoryDropdownShow.value = false;
+    /* 先按预估尺寸居中，避免弹框先出现在左上再跳动 */
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    findDialogLeft.value = Math.max(0, (w - 520) / 2);
+    findDialogTop.value = Math.max(0, (h - 400) / 2);
     await loadFindHistory();
     nextTick(() => {
       findInputRef.value?.focus?.();
-      centerFindDialog();
+      centerFindDialog(); /* 按实际尺寸再居中一次 */
     });
   } else {
     currentFindMatch.value = null;
@@ -1217,10 +1554,11 @@ watch(findHistoryDropdownShow, (show) => {
 function centerFindDialog() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const dw = 440;
-  const dh = 320;
-  findDialogLeft.value = Math.max(20, (w - dw) / 2);
-  findDialogTop.value = Math.max(20, (h - dh) / 2);
+  const el = findDialogRef.value;
+  const dw = el ? el.getBoundingClientRect().width : 520;
+  const dh = el ? el.getBoundingClientRect().height : 400;
+  findDialogLeft.value = Math.max(0, (w - dw) / 2);
+  findDialogTop.value = Math.max(0, (h - dh) / 2);
 }
 
 let findDialogDrag = null;
@@ -1399,6 +1737,58 @@ const logLines = computed(() => {
 
 const logLineCount = computed(() => logLines.value.length);
 
+/** 虚拟滚动可见行区间（含 overscan） */
+const visibleLogSlice = computed(() => {
+  const start = Math.max(0, logVisibleStart.value);
+  const end = Math.min(logLines.value.length, logVisibleEnd.value);
+  return logLines.value.slice(start, end);
+});
+const visibleLogStart = computed(() => Math.max(0, logVisibleStart.value));
+const visibleLogEnd = computed(() => Math.min(logLines.value.length, logVisibleEnd.value));
+/** 日志滚动区域可视高度，用于底部「一页」空白 */
+const logWrapClientHeight = ref(400);
+const logInnerHeight = computed(
+  () => logLines.value.length * LOG_ROW_HEIGHT + logWrapClientHeight.value
+);
+
+function updateLogVisibleRange() {
+  const wrap = logContentWrapRef.value;
+  const total = logLines.value.length;
+  if (!wrap) return;
+  if (wrap.clientHeight) logWrapClientHeight.value = wrap.clientHeight;
+  if (total === 0) return;
+  const scrollTop = wrap.scrollTop;
+  const clientHeight = wrap.clientHeight;
+  const start = Math.max(0, Math.floor(scrollTop / LOG_ROW_HEIGHT) - LOG_OVERSCAN);
+  const visibleCount = Math.ceil(clientHeight / LOG_ROW_HEIGHT) + 2 * LOG_OVERSCAN;
+  const end = Math.min(total, start + visibleCount);
+  if (start !== logVisibleStart.value || end !== logVisibleEnd.value) {
+    logVisibleStart.value = start;
+    logVisibleEnd.value = end;
+  }
+}
+
+function ensureLogLineInView(lineIndex) {
+  const total = logLines.value.length;
+  if (lineIndex < 0 || lineIndex >= total) return;
+  const start = Math.max(0, lineIndex - LOG_OVERSCAN);
+  const end = Math.min(total, lineIndex + 1 + LOG_OVERSCAN);
+  logVisibleStart.value = start;
+  logVisibleEnd.value = end;
+}
+
+function onLogContentScroll() {
+  const wrap = logContentWrapRef.value;
+  if (wrap) logWrapClientHeight.value = wrap.clientHeight;
+  updateLogVisibleRange();
+}
+
+watch(logLines, () => {
+  logVisibleStart.value = 0;
+  logVisibleEnd.value = 100;
+  nextTick(updateLogVisibleRange);
+});
+
 const dbName = "LogAnalyzerDB";
 const storeName = "logs";
 const findHistoryStoreName = "findHistory";
@@ -1423,7 +1813,16 @@ const openDB = () => {
 
 const FIND_HISTORY_KEY = "list";
 const FIND_HISTORY_MAX = 20;
-const LOGS_MAX = 20;
+/** 最多保存 10 个文件 */
+const LOGS_MAX = 10;
+/** 单文件上传大小上限 50MB */
+const FILE_SIZE_LIMIT = 50 * 1024 * 1024;
+/** IndexedDB 占用上限 500MB（与 storage.estimate 的 usage 对比） */
+const INDEXEDDB_CAP = 500 * 1024 * 1024;
+
+function formatMB(bytes) {
+  return (bytes / 1024 / 1024).toFixed(2) + " MB";
+}
 
 async function loadFindHistory() {
   try {
@@ -1495,9 +1894,40 @@ const saveFile = async (file) => {
   return { name: file.name, content };
 };
 
-// 处理上传文件：新文件插入到数组最前面（最新在前）
+// 处理上传文件：最多 10 个、单文件 50MB；超限弹框并拒绝
 async function processUploadedFiles(fileList) {
-  const inputFiles = Array.from(fileList || []);
+  const inputFiles = Array.from(fileList || []).filter((f) => f && f instanceof File);
+  if (!inputFiles.length) return;
+  if (files.value.length >= LOGS_MAX) {
+    const msg = `最多只能保存 ${LOGS_MAX} 个文件，当前已满。请先删除部分文件后再上传。`;
+    if (messageApi) messageApi.warning(msg, { duration: 5000 });
+    else window.alert(msg);
+    return;
+  }
+  const overLimit = inputFiles.filter((f) => f.size > FILE_SIZE_LIMIT);
+  if (overLimit.length) {
+    const names = overLimit.map((f) => f.name).join("、");
+    const msg = `以下文件超过 50MB 限制，无法上传：${names}。单文件大小不能超过 50MB。`;
+    if (messageApi) messageApi.error(msg, { duration: 5000 });
+    else window.alert(msg);
+    return;
+  }
+  const totalUploadSize = inputFiles.reduce((sum, f) => sum + f.size, 0);
+  if (typeof navigator !== "undefined" && navigator.storage && typeof navigator.storage.estimate === "function") {
+    try {
+      const estimate = await navigator.storage.estimate();
+      const usage = estimate.usage ?? 0;
+      const afterUpload = usage + totalUploadSize;
+      if (afterUpload > INDEXEDDB_CAP) {
+        const remaining = Math.max(0, INDEXEDDB_CAP - usage);
+        const over = afterUpload - INDEXEDDB_CAP;
+        const msg = `IndexedDB 已用 ${formatMB(usage)}，剩余 ${formatMB(remaining)}（上限 500 MB）。本次上传将超出 ${formatMB(over)}，无法继续上传。`;
+        if (messageApi) messageApi.error(msg, { duration: 6000 });
+        else window.alert(msg);
+        return;
+      }
+    } catch (_) {}
+  }
   for (const file of inputFiles) {
     if (!file || !(file instanceof File)) continue;
     const saved = await saveFile(file);
@@ -1521,6 +1951,7 @@ function onMainDrop(e) {
 }
 
 const fileInputRef = ref(null);
+let messageApi = null;
 
 function onFileInputChange(e) {
   const list = e.target?.files;
@@ -1543,8 +1974,10 @@ const loadFiles = async () => {
 };
 
 onMounted(() => {
+  messageApi = useMessage();
   loadFiles();
   loadFindHistory();
+  nextTick(updateLogVisibleRange);
   window.addEventListener("keydown", onKeydown);
   document.addEventListener("mousedown", onSearchResultsPanelMouseDown, true);
 });
@@ -1676,7 +2109,6 @@ onUnmounted(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px;
   overflow: hidden;
   position: relative;
 }
@@ -1690,32 +2122,26 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
-.main-upload-btn {
+.main-float-button-wrap {
   position: absolute;
-  right: 20px;
-  bottom: 20px;
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  font-size: 28px;
-  line-height: 1;
-  font-weight: 300;
-  color: #374151;
-  background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 50%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
 }
 
-.main-upload-btn:hover {
-  background: #f3f4f6;
-  border-color: #9ca3af;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+.main-float-button-wrap .n-float-button {
+  pointer-events: auto;
+}
+
+.float-menu-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  object-fit: contain;
+}
+
+.float-menu-icon--rotate180 {
+  transform: rotate(180deg);
 }
 
 .log-viewer {
@@ -1749,33 +2175,65 @@ body.log-pan-active {
 }
 
 .log-content-inner {
-  display: flex;
-  min-height: min-content;
-  padding-bottom: 100vh;
+  position: relative;
+  min-width: max-content;
 }
 
-.log-line-nums {
+.log-virtual-spacer {
+  width: 0;
+  overflow: hidden;
   flex-shrink: 0;
-  width: 52px;
-  padding: 12px 8px 12px 12px;
-  background-color: #f0f0f0;
-  border-right: 1px solid #c0c0c0;
-  text-align: right;
-  user-select: none;
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #6e6e6e;
+  pointer-events: none;
+}
+
+.log-row {
+  display: flex;
+  align-items: stretch;
+  min-height: 1.5em;
+}
+
+.log-row-virtual {
+  flex-shrink: 0;
+  overflow-x: visible;
+  overflow-y: hidden;
+  box-sizing: border-box;
 }
 
 .log-line-num {
-  display: block;
+  flex-shrink: 0;
+  width: 52px;
+  padding: 0 8px 0 12px;
+  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  background-color: #f0f0f0;
+  border-right: 1px solid #c0c0c0;
+  user-select: none;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 13px;
+  color: #6e6e6e;
 }
 
-.log-content {
+.log-row:first-child .log-line-num {
+  padding-top: 12px;
+}
+
+.log-row:last-child .log-line-num {
+  padding-bottom: 12px;
+}
+
+.log-line-num--error {
+  font-size: 1.15em;
+  font-weight: 700;
+  color: #c00;
+}
+
+.log-line {
   flex: 1;
   min-width: 0;
-  padding: 12px 16px;
+  padding: 0 16px;
   overflow: visible;
   direction: ltr;
   text-align: left;
@@ -1784,16 +2242,21 @@ body.log-pan-active {
   line-height: 1.5;
   color: #252526;
   user-select: text;
-}
-
-.log-content::selection {
-  background-color: #c0c0c0;
-}
-
-.log-line {
   white-space: pre;
   word-break: break-all;
-  min-height: 1.5em;
+  display: block;
+}
+
+.log-row:first-child .log-line {
+  padding-top: 12px;
+}
+
+.log-row:last-child .log-line {
+  padding-bottom: 12px;
+}
+
+.log-line::selection {
+  background-color: #c0c0c0;
 }
 
 /* 双击/选中词所在整行背景 */
@@ -1801,52 +2264,180 @@ body.log-pan-active {
   background-color: #e8e8ff;
 }
 
-/* 报错行整行：加粗、加大字号（行级，选中部分也继承，优先级最高） */
+/* 报错行：整行统一加粗加大，不允许被高亮改变字号字重 */
 .log-line.log-line-error {
-  font-size: 1.15em;
+  /* font-size: 1.15em; */
+  font-size: 1em;
   font-weight: 700;
+  color: #c00;
 }
 
-/* 捕获到的异常/报错行：只改颜色和背景，字号字重继承自 .log-line-error */
-.log-highlight {
+/* 异常捕获行内高亮：只允许改颜色和背景，字号字重强制保持加粗加大 */
+.log-line.log-line-error .log-highlight,
+.log-line.log-line-error .log-highlight-green,
+.log-line.log-line-error .log-highlight-current,
+.log-line.log-line-error .log-highlight-current-invoke,
+.log-line.log-line-error [class^="log-highlight-current-custom"],
+.log-line.log-line-error [class^="log-highlight-green-custom"] {
+  font-size: 1.15em !important;
+  font-weight: 700 !important;
+}
+
+/* 高亮：只改颜色和背景，不改变字号字重 */
+.log-highlight,
+.log-highlight-green,
+.log-highlight-current {
   font-size: inherit;
   font-weight: inherit;
+}
+
+/* 关键字 或 “高亮+关键字”组合：保持字号略大、加粗，高亮只改颜色背景 */
+.log-highlight-green-invoke,
+.log-highlight-green-custom0,
+.log-highlight-green-custom1,
+.log-highlight-green-custom2,
+.log-highlight-green-custom3,
+.log-highlight-green-custom4,
+.log-highlight-green-custom5,
+.log-highlight-green-custom6,
+.log-highlight-green-custom7,
+.log-highlight-green-custom8,
+.log-highlight-green-custom9,
+.log-highlight-invoke,
+.log-highlight-current-invoke,
+.log-highlight-current-custom0,
+.log-highlight-current-custom1,
+.log-highlight-current-custom2,
+.log-highlight-current-custom3,
+.log-highlight-current-custom4,
+.log-highlight-current-custom5,
+.log-highlight-current-custom6,
+.log-highlight-current-custom7,
+.log-highlight-current-custom8,
+.log-highlight-current-custom9,
+.log-highlight-custom0,
+.log-highlight-custom1,
+.log-highlight-custom2,
+.log-highlight-custom3,
+.log-highlight-custom4,
+.log-highlight-custom5,
+.log-highlight-custom6,
+.log-highlight-custom7,
+.log-highlight-custom8,
+.log-highlight-custom9 {
+  font-size: 1.15em !important;
+  font-weight: 700 !important;
+}
+
+/* 捕获到的异常/报错行（高亮） */
+.log-highlight {
   color: #c00;
   background-color: rgba(255, 0, 0, 0.08);
 }
 
-/* 双击/选中高亮：只改文字色和背景色，字号字重等都不变 */
+/* 双击/选中高亮 */
 .log-highlight-green {
   color: #0a6b0a;
   background-color: rgba(0, 180, 0, 0.15);
 }
 
-/* 双击的是 Invoke 等关键字时：保留其字号字重和 padding，只改颜色为绿色 */
-.log-highlight-green-invoke {
-  font-size: 1.15em;
-  font-weight: 700;
-  padding: 0 2px;
+/* 双击/选中的是 Invoke 或自定义关键字时：绿色高亮，保持关键字字号字重 */
+.log-highlight-green-invoke,
+.log-highlight-green-custom0,
+.log-highlight-green-custom1,
+.log-highlight-green-custom2,
+.log-highlight-green-custom3,
+.log-highlight-green-custom4,
+.log-highlight-green-custom5,
+.log-highlight-green-custom6,
+.log-highlight-green-custom7,
+.log-highlight-green-custom8,
+.log-highlight-green-custom9 {
   border-radius: 2px;
   color: #0a6b0a;
   background-color: rgba(0, 180, 0, 0.15);
 }
 
-/* 仅 “Invoke” 一词：深色 + 字号略大 + 浅紫蓝底，更显眼 */
+/* 仅 “Invoke” 一词（关键字） */
 .log-highlight-invoke {
-  font-size: 1.15em;
   color: #1a237e;
-  font-weight: 700;
   background-color: #c5cae9;
-  padding: 0 2px;
   border-radius: 2px;
 }
 
-/* 查找时当前命中的词：黄底红字 */
+/* 查找时当前命中的词（高亮）：黄底红字 */
 .log-highlight-current {
-  font-size: inherit;
   color: #c00;
-  font-weight: 600;
   background-color: #ffeb3b;
+}
+
+/* 查找命中且是关键字：黄底红字，保持关键字字号字重 */
+.log-highlight-current-invoke,
+.log-highlight-current-custom0,
+.log-highlight-current-custom1,
+.log-highlight-current-custom2,
+.log-highlight-current-custom3,
+.log-highlight-current-custom4,
+.log-highlight-current-custom5,
+.log-highlight-current-custom6,
+.log-highlight-current-custom7,
+.log-highlight-current-custom8,
+.log-highlight-current-custom9 {
+  color: #c00;
+  background-color: #ffeb3b;
+  border-radius: 2px;
+}
+
+/* 自定义高亮关键字：10 套醒目配色 */
+.log-highlight-custom0 {
+  border-radius: 2px;
+  color: #c62828;
+  background-color: #ffab91;
+}
+.log-highlight-custom1 {
+  border-radius: 2px;
+  color: #e65100;
+  background-color: #ffe0b2;
+}
+.log-highlight-custom2 {
+  border-radius: 2px;
+  color: #ad1457;
+  background-color: #f8bbd9;
+}
+.log-highlight-custom3 {
+  border-radius: 2px;
+  color: #1b5e20;
+  background-color: #c8e6c9;
+}
+.log-highlight-custom4 {
+  border-radius: 2px;
+  color: #bf360c;
+  background-color: #ffccbc;
+}
+.log-highlight-custom5 {
+  border-radius: 2px;
+  color: #33691e;
+  background-color: #dcedc8;
+}
+.log-highlight-custom6 {
+  border-radius: 2px;
+  color: #4a148c;
+  background-color: #e1bee7;
+}
+.log-highlight-custom7 {
+  border-radius: 2px;
+  color: #b71c1c;
+  background-color: #ffcdd2;
+}
+.log-highlight-custom8 {
+  border-radius: 2px;
+  color: #3e2723;
+  background-color: #d7ccc8;
+}
+.log-highlight-custom9 {
+  border-radius: 2px;
+  color: #f57f17;
+  background-color: #fff8e1;
 }
 
 /* 查找弹框 - 布局参考 Cursor 查找框 */
@@ -1963,7 +2554,8 @@ body.log-pan-active {
   color: #374151;
 }
 
-.find-dialog-row-filter .find-dialog-label {
+.find-dialog-row-filter .find-dialog-label,
+.find-dialog-row-custom-highlight .find-dialog-label {
   display: inline;
   margin-bottom: 0;
 }
@@ -2196,10 +2788,8 @@ body.log-pan-active {
   min-width: 200px;
 }
 
-.find-dialog-options > label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.find-dialog-options .n-checkbox {
+  margin-right: 12px;
 }
 
 .find-dialog-mode {
@@ -2215,11 +2805,10 @@ body.log-pan-active {
   margin-bottom: 2px;
 }
 
-.find-dialog-mode label,
-.find-dialog-mode-regex label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.find-dialog-mode-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
 }
 
 .find-dialog-mode-regex {
@@ -2227,11 +2816,6 @@ body.log-pan-active {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-}
-
-.find-dialog-options input,
-.find-dialog-mode input {
-  accent-color: #2563eb;
 }
 
 .find-dialog-middle {
@@ -2338,10 +2922,7 @@ body.log-pan-active {
   color: #374151;
 }
 
-.find-dialog-transparency > label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.find-dialog-transparency .n-checkbox {
   margin-bottom: 8px;
 }
 
@@ -2351,10 +2932,9 @@ body.log-pan-active {
   margin-bottom: 8px;
 }
 
-.find-dialog-transparency-opts label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.find-dialog-transparency-opts .n-radio-group {
+  display: flex;
+  gap: 12px;
 }
 
 .find-dialog-slider {
@@ -2575,6 +3155,25 @@ body.search-results-resizing {
   line-height: 1.5;
 }
 
+.search-results-list-virtual {
+  max-height: 400px;
+}
+
+.search-results-list-inner {
+  position: relative;
+}
+
+.search-results-virtual-spacer {
+  width: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.search-results-list-virtual .search-results-line {
+  min-height: 28px;
+  box-sizing: border-box;
+}
+
 .search-results-line {
   padding: 0px 16px;
   cursor: grab;
@@ -2607,11 +3206,87 @@ body.search-results-resizing {
   color: #111827;
 }
 
+/* 搜索结果：高亮只改颜色和背景 */
+.search-results-highlight,
+.search-results-error {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* 搜索结果：查找命中且是关键字时保持字号字重，只改颜色背景 */
+.search-results-highlight-invoke,
+.search-results-highlight-custom0,
+.search-results-highlight-custom1,
+.search-results-highlight-custom2,
+.search-results-highlight-custom3,
+.search-results-highlight-custom4,
+.search-results-highlight-custom5,
+.search-results-highlight-custom6,
+.search-results-highlight-custom7,
+.search-results-highlight-custom8,
+.search-results-highlight-custom9 {
+  font-size: 1.15em !important;
+  font-weight: 700 !important;
+  background: #ffeb3b;
+  color: #c00;
+  border-radius: 2px;
+}
+
+/* 搜索结果：关键字才字号略大、加粗，最高优先级 */
+.search-results-invoke,
+.search-results-custom0,
+.search-results-custom1,
+.search-results-custom2,
+.search-results-custom3,
+.search-results-custom4,
+.search-results-custom5,
+.search-results-custom6,
+.search-results-custom7,
+.search-results-custom8,
+.search-results-custom9 {
+  font-size: 1.15em !important;
+  font-weight: 700 !important;
+}
+
 .search-results-highlight {
   background: #ffeb3b;
   color: #c00;
-  font-weight: 500;
 }
+
+.search-results-invoke {
+  color: #1a237e;
+  background-color: #c5cae9;
+  border-radius: 2px;
+}
+
+.search-results-error {
+  color: #c00;
+  background-color: rgba(255, 0, 0, 0.08);
+}
+
+/* 搜索结果里的异常捕获行：整行加粗加大，只允许高亮改颜色和背景 */
+.search-results-line-error {
+  color: #c00;
+  font-size: 1.15em;
+  font-weight: 700;
+}
+
+.search-results-line-error .search-results-highlight,
+.search-results-line-error .search-results-error {
+  font-size: 1.15em !important;
+  font-weight: 700 !important;
+}
+
+.search-results-custom0 { color: #c62828; background-color: #ffab91; }
+.search-results-custom1 { color: #e65100; background-color: #ffe0b2; }
+.search-results-custom2 { color: #ad1457; background-color: #f8bbd9; }
+.search-results-custom3 { color: #1b5e20; background-color: #c8e6c9; }
+.search-results-custom4 { color: #bf360c; background-color: #ffccbc; }
+.search-results-custom5 { color: #33691e; background-color: #dcedc8; }
+.search-results-custom6 { color: #4a148c; background-color: #e1bee7; }
+.search-results-custom7 { color: #b71c1c; background-color: #ffcdd2; }
+.search-results-custom8 { color: #3e2723; background-color: #d7ccc8; }
+.search-results-custom9 { color: #f57f17; background-color: #fff8e1; }
 
 .n-tab-pane {
   display: none;

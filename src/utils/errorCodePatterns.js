@@ -28,14 +28,48 @@ export function isErrorLine(line) {
 }
 
 /**
- * 将一行文本拆成片段，便于标红/标绿/当前查找高亮
+ * 仅获取自定义高亮在行内的区间，供搜索结果等复用
+ * @param {string} line
+ * @param {string[]} [customKeywords]
+ * @returns {{ start: number, end: number, type: 'custom0'|...'custom9' }[]}
+ */
+export function getCustomHighlightRanges(line, customKeywords) {
+  if (!line || typeof line !== 'string') return []
+  const ranges = []
+  const keywords = Array.isArray(customKeywords) ? customKeywords.slice(0, 10) : []
+  keywords.forEach((kw, idx) => {
+    if (!kw || typeof kw !== 'string') return
+    const type = `custom${idx}`
+    try {
+      const re = new RegExp(kw, 'gi')
+      let m
+      while ((m = re.exec(line)) !== null) {
+        ranges.push({ start: m.index, end: m.index + m[0].length, type })
+      }
+    } catch {
+      const lower = line.toLowerCase()
+      const needle = kw.toLowerCase()
+      let pos = 0
+      let i
+      while ((i = lower.indexOf(needle, pos)) !== -1) {
+        ranges.push({ start: i, end: i + kw.length, type })
+        pos = i + 1
+      }
+    }
+  })
+  return ranges
+}
+
+/**
+ * 将一行文本拆成片段，便于标红/标绿/当前查找高亮/自定义关键字高亮
  * @param {string} line - 单行日志
  * @param {string} [selectedTerm] - 用户双击或选中的词，匹配到的标绿（排除当前选中的那段）
  * @param {{ start: number, end: number }} [currentFindRange] - 当前查找命中在本行的范围，用于黄底红字
  * @param {{ start: number, end: number }} [selectionRangeInLine] - 本行中当前选中的范围，不标绿以保留浏览器默认选中样式
- * @returns {{ text: string, highlight: false | 'red' | 'green' | 'invoke' | 'currentFind' }[]}
+ * @param {string[]} [customKeywords] - 自定义高亮关键字列表，最多 10 个，匹配到的为 custom0..custom9
+ * @returns {{ text: string, highlight: false | 'red' | 'green' | 'greenInvoke' | 'invoke' | 'currentFind' | 'currentFindInvoke' | 'currentFindCustom0'..'currentFindCustom9' | 'custom0'..'custom9' }[]}
  */
-export function getHighlightSegments(line, selectedTerm, currentFindRange, selectionRangeInLine) {
+export function getHighlightSegments(line, selectedTerm, currentFindRange, selectionRangeInLine, customKeywords) {
   if (!line || typeof line !== 'string') {
     return [{ text: line || '', highlight: false }]
   }
@@ -49,6 +83,29 @@ export function getHighlightSegments(line, selectedTerm, currentFindRange, selec
     invokeRanges.push([idxInvoke, idxInvoke + 6])
     posInvoke = idxInvoke + 6
   }
+
+  const customRanges = [] // { start, end, type: 'custom0'|... }
+  const keywords = Array.isArray(customKeywords) ? customKeywords.slice(0, 10) : []
+  keywords.forEach((kw, idx) => {
+    if (!kw || typeof kw !== 'string') return
+    const type = `custom${idx}`
+    try {
+      const re = new RegExp(kw, 'gi')
+      let m
+      while ((m = re.exec(line)) !== null) {
+        customRanges.push({ start: m.index, end: m.index + m[0].length, type })
+      }
+    } catch {
+      const lower = line.toLowerCase()
+      const needle = kw.toLowerCase()
+      let pos = 0
+      let i
+      while ((i = lower.indexOf(needle, pos)) !== -1) {
+        customRanges.push({ start: i, end: i + kw.length, type })
+        pos = i + 1
+      }
+    }
+  })
 
   if (selectedTerm && selectedTerm.length > 0) {
     const selStart = selectionRangeInLine && selectionRangeInLine.start != null ? selectionRangeInLine.start : -1
@@ -72,22 +129,36 @@ export function getHighlightSegments(line, selectedTerm, currentFindRange, selec
   const curEnd = hasCurrent ? currentFindRange.end : 0
 
   // 没有任何高亮
-  if (greenRanges.length === 0 && !isErrorLineFlag && invokeRanges.length === 0 && !hasCurrent) {
+  if (greenRanges.length === 0 && !isErrorLineFlag && invokeRanges.length === 0 && !hasCurrent && customRanges.length === 0) {
     return [{ text: line, highlight: false }]
   }
-  if (greenRanges.length === 0 && !hasCurrent && invokeRanges.length === 0) {
+  if (greenRanges.length === 0 && !hasCurrent && invokeRanges.length === 0 && customRanges.length === 0) {
     if (isErrorLineFlag) return [{ text: line, highlight: 'red' }]
     return [{ text: line, highlight: false }]
   }
 
-  // 当前查找区间 + 绿色区间 + Invoke 词区间（仅词本身）
+  // 当前查找区间 + 绿色区间 + Invoke 词区间 + 自定义关键字区间
   const typed = []
+  const overlapsInvoke = (start, end) => invokeRanges.some(([is, ie]) => start < ie && end > is)
+  const overlapsCustom = (start, end) => customRanges.find(({ start: cs, end: ce }) => start < ce && end > cs)
   if (hasCurrent) {
-    typed.push({ start: curStart, end: curEnd, type: 'currentFind' })
+    // 查找命中若是关键字，用组合类型保留字号字重，只改颜色背景
+    let currentFindType = 'currentFind'
+    if (overlapsInvoke(curStart, curEnd)) currentFindType = 'currentFindInvoke'
+    else {
+      const custom = overlapsCustom(curStart, curEnd)
+      if (custom) currentFindType = 'currentFind' + custom.type.charAt(0).toUpperCase() + custom.type.slice(1) // currentFindCustom0..
+    }
+    typed.push({ start: curStart, end: curEnd, type: currentFindType })
   }
-  const isInvokeRange = (start, end) => invokeRanges.some(([is, ie]) => is === start && ie === end)
+  /** 绿色区间与 Invoke/自定义关键字重叠时用 greenInvoke/greenCustom0..9，保证关键字字号/字重不被高亮覆盖 */
   greenRanges.forEach(([s, e]) => {
-    const greenType = isInvokeRange(s, e) ? 'greenInvoke' : 'green'
+    let greenType = 'green'
+    if (overlapsInvoke(s, e)) greenType = 'greenInvoke'
+    else {
+      const custom = overlapsCustom(s, e)
+      if (custom) greenType = 'green' + custom.type.charAt(0).toUpperCase() + custom.type.slice(1) // greenCustom0..
+    }
     if (!hasCurrent || e <= curStart || s >= curEnd) {
       typed.push({ start: s, end: e, type: greenType })
     } else {
@@ -95,10 +166,16 @@ export function getHighlightSegments(line, selectedTerm, currentFindRange, selec
       if (e > curEnd) typed.push({ start: Math.max(s, curEnd), end: e, type: greenType })
     }
   })
-  // Invoke 词只在不被“选中词”覆盖时单独标 invoke，避免双击 Invoke 后同一词出现绿+紫两段
+  // Invoke 词只在不被“选中词/查找命中”覆盖时单独标 invoke
   invokeRanges.forEach(([s, e]) => {
     const coveredByGreen = greenRanges.some(([gs, ge]) => gs <= s && ge >= e)
-    if (!coveredByGreen) typed.push({ start: s, end: e, type: 'invoke' })
+    const coveredByCurrentFind = hasCurrent && s >= curStart && e <= curEnd
+    if (!coveredByGreen && !coveredByCurrentFind) typed.push({ start: s, end: e, type: 'invoke' })
+  })
+  customRanges.forEach(({ start: s, end: e, type }) => {
+    const coveredByGreen = greenRanges.some(([gs, ge]) => gs <= s && ge >= e)
+    const coveredByCurrentFind = hasCurrent && s >= curStart && e <= curEnd
+    if (!coveredByGreen && !coveredByCurrentFind) typed.push({ start: s, end: e, type })
   })
   typed.sort((a, b) => a.start - b.start)
 
@@ -112,8 +189,12 @@ export function getHighlightSegments(line, selectedTerm, currentFindRange, selec
         highlight: defaultHighlight
       })
     }
-    segments.push({ text: line.slice(start, end), highlight: type })
-    pos = end
+    const s = Math.max(start, pos)
+    const e = end
+    if (s < e) {
+      segments.push({ text: line.slice(s, e), highlight: type })
+      pos = e
+    }
   }
   if (pos < line.length) {
     segments.push({

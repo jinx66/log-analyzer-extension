@@ -14,7 +14,12 @@ import {
   NTabs,
   NTabPane,
   NCollapse,
-  NCollapseItem
+  NCollapseItem,
+  NMessageProvider,
+  NCheckbox,
+  NRadioGroup,
+  NRadio,
+  NFloatButton,
 } from 'naive-ui'
 
 // 字体（可选）
@@ -22,7 +27,7 @@ import {
 // import 'vfonts/FiraCode.css'
 
 const naive = create({
-  components: [NConfigProvider, NInput, NButton, NSelect, NTabs, NTabPane, NCollapse, NCollapseItem]
+  components: [NConfigProvider, NInput, NButton, NSelect, NTabs, NTabPane, NCollapse, NCollapseItem, NMessageProvider, NCheckbox, NRadioGroup, NRadio, NFloatButton]
 })
 
 const app = createApp(App)
