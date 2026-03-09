@@ -275,7 +275,7 @@
               <label class="find-dialog-label">过滤关键字</label>
               <span
                 class="find-dialog-hint"
-                title="1. 支持输入字符或正则表达式，用 , 或 ，隔开即可&#10;2. 点击确认过滤后，含关键字的行将隐藏&#10;3. 若去除过滤，需清空输入框并点击重置"
+                title="1. 支持普通文本或正则表达式（正则需用 /.../ 包裹，如 /error/i），用 , 或 ，隔开即可&#10;2. 点击确认过滤后，含关键字的行将隐藏&#10;3. 若去除过滤，需清空输入框并点击重置"
               >?</span>
               <div class="find-dialog-filter-wrap">
                 <n-input
@@ -283,7 +283,7 @@
                   type="text"
                   clearable
                   class="find-dialog-input"
-                  placeholder="支持字符或正则，用 , 或 ，隔开"
+                  placeholder="支持文本或正则(如 /error/)，用 , 或 ，隔开"
                   @update:value="(v) => (filterKeywordInput = v != null ? String(v) : '')"
                   @keydown.enter="applyFilterKeywords"
                 />
@@ -296,7 +296,7 @@
               <label class="find-dialog-label">自定义高亮关键字</label>
               <span
                 class="find-dialog-hint"
-                title="1. 支持输入字符或正则表达式，用 , 或 ，隔开即可，最多 10 个&#10;2. 点击确认高亮后生效&#10;3. 点击重置清空"
+                title="1. 支持普通文本或正则表达式（正则需用 /.../ 包裹，如 /error/i），用 , 或 ，隔开即可，最多 10 个&#10;2. 点击确认高亮后生效&#10;3. 点击重置清空"
               >?</span>
               <div class="find-dialog-filter-wrap">
                 <n-input
@@ -304,7 +304,7 @@
                   type="text"
                   clearable
                   class="find-dialog-input"
-                  placeholder="支持字符或正则，用 , 或 ，隔开"
+                  placeholder="支持文本或正则(如 /error/)，用 , 或 ，隔开"
                   @update:value="(v) => (customHighlightInput = v != null ? String(v) : '')"
                   @keydown.enter="applyCustomHighlight"
                 />
@@ -437,7 +437,7 @@
                         <div
                           class="search-results-list"
                           :class="{ 'search-results-list-virtual': file.lines.length > SEARCH_VIRTUAL_THRESHOLD }"
-                          :style="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? { maxHeight: '400px', overflowY: 'auto' } : {}"
+                          :style="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? { maxHeight: Math.max(100, searchResultsPanelHeight - 120) + 'px', overflowY: 'auto' } : {}"
                           :data-search-list-key="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? getSearchListKey(entry.id, file.fileName) : null"
                           @scroll="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? onSearchListScroll($event, entry.id, file.fileName, file.lines.length) : null"
                         >
@@ -546,7 +546,7 @@
                     <div
                       class="search-results-list"
                       :class="{ 'search-results-list-virtual': entry.lines.length > SEARCH_VIRTUAL_THRESHOLD }"
-                      :style="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? { maxHeight: '400px', overflowY: 'auto' } : {}"
+                      :style="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? { maxHeight: Math.max(100, searchResultsPanelHeight - 120) + 'px', overflowY: 'auto' } : {}"
                       :data-search-list-key="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? getSearchListKey(entry.id, entry.fileName) : null"
                       @scroll="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? onSearchListScroll($event, entry.id, entry.fileName, entry.lines.length) : null"
                     >
@@ -903,12 +903,17 @@ function clearAllFilters() {
 
 /** 尝试将字符串当作正则使用，无效则按字面量匹配 */
 function matchKeywordAsRegex(line, kw) {
-  try {
-    const re = new RegExp(kw);
-    return re.test(line);
-  } catch {
-    return line.includes(kw);
+  const match = kw.match(/^\/(.+)\/([a-z]*)$/);
+  if (match) {
+    try {
+      const flags = match[2];
+      const re = new RegExp(match[1], flags);
+      return re.test(line);
+    } catch (e) {
+      return false;
+    }
   }
+  return line.toLowerCase().includes(kw.toLowerCase());
 }
 
 /** 该行是否因包含过滤关键字而被隐藏（每项可为正则或字面量） */

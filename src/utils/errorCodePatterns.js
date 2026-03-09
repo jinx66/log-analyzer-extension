@@ -40,13 +40,17 @@ export function getCustomHighlightRanges(line, customKeywords) {
   keywords.forEach((kw, idx) => {
     if (!kw || typeof kw !== 'string') return
     const type = `custom${idx}`
-    try {
-      const re = new RegExp(kw, 'gi')
-      let m
-      while ((m = re.exec(line)) !== null) {
-        ranges.push({ start: m.index, end: m.index + m[0].length, type })
-      }
-    } catch {
+    const match = kw.match(/^\/(.+)\/([a-z]*)$/)
+    if (match) {
+      try {
+        const flags = match[2].includes('g') ? match[2] : match[2] + 'g'
+        const re = new RegExp(match[1], flags)
+        let m
+        while ((m = re.exec(line)) !== null) {
+          ranges.push({ start: m.index, end: m.index + m[0].length, type })
+        }
+      } catch (e) {}
+    } else {
       const lower = line.toLowerCase()
       const needle = kw.toLowerCase()
       let pos = 0
@@ -89,13 +93,17 @@ export function getHighlightSegments(line, selectedTerm, currentFindRange, selec
   keywords.forEach((kw, idx) => {
     if (!kw || typeof kw !== 'string') return
     const type = `custom${idx}`
-    try {
-      const re = new RegExp(kw, 'gi')
-      let m
-      while ((m = re.exec(line)) !== null) {
-        customRanges.push({ start: m.index, end: m.index + m[0].length, type })
-      }
-    } catch {
+    const match = kw.match(/^\/(.+)\/([a-z]*)$/)
+    if (match) {
+      try {
+        const flags = match[2].includes('g') ? match[2] : match[2] + 'g'
+        const re = new RegExp(match[1], flags)
+        let m
+        while ((m = re.exec(line)) !== null) {
+          customRanges.push({ start: m.index, end: m.index + m[0].length, type })
+        }
+      } catch (e) {}
+    } else {
       const lower = line.toLowerCase()
       const needle = kw.toLowerCase()
       let pos = 0
