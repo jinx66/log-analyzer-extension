@@ -144,6 +144,15 @@
                   }"
                   >{{ seg.text }}</span
                 >
+                <n-tag
+                  v-if="getErrorCodeTag(line)"
+                  :bordered="false"
+                  type="error"
+                  size="small"
+                  class="log-line-error-tag"
+                >
+                  {{ getErrorCodeTag(line) }}
+                </n-tag>
               </div>
             </div>
             </template>
@@ -487,6 +496,13 @@
                                     }"
                                   >{{ seg.text }}</span>
                                 </span>
+                                <n-tag
+                                  v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
+                                  :bordered="false"
+                                  type="error"
+                                  size="small"
+                                  class="search-results-line-error-tag"
+                                >{{ getErrorCodeTag(row.lineText) }}</n-tag>
                               </div>
                               <div class="search-results-virtual-spacer" :style="{ height: (file.lines.length - getSearchVisibleSlice(entry.id, file.fileName, file.lines).end) * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
                             </div>
@@ -535,6 +551,13 @@
                                   }"
                                 >{{ seg.text }}</span>
                               </span>
+                              <n-tag
+                                v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
+                                :bordered="false"
+                                type="error"
+                                size="small"
+                                class="search-results-line-error-tag"
+                              >{{ getErrorCodeTag(row.lineText) }}</n-tag>
                             </div>
                           </template>
                         </div>
@@ -596,6 +619,13 @@
                                 }"
                               >{{ seg.text }}</span>
                             </span>
+                            <n-tag
+                              v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
+                              :bordered="false"
+                              type="error"
+                              size="small"
+                              class="search-results-line-error-tag"
+                            >{{ getErrorCodeTag(row.lineText) }}</n-tag>
                           </div>
                           <div class="search-results-virtual-spacer" :style="{ height: (entry.lines.length - getSearchVisibleSlice(entry.id, entry.fileName, entry.lines).end) * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
                         </div>
@@ -644,6 +674,13 @@
                               }"
                             >{{ seg.text }}</span>
                           </span>
+                          <n-tag
+                            v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
+                            :bordered="false"
+                            type="error"
+                            size="small"
+                            class="search-results-line-error-tag"
+                          >{{ getErrorCodeTag(row.lineText) }}</n-tag>
                         </div>
                       </template>
                     </div>
@@ -661,7 +698,13 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from "vue";
 import { useMessage } from "naive-ui";
-import { getHighlightSegments, isErrorLine, getCustomHighlightRanges } from "../utils/errorCodePatterns";
+import {
+  getHighlightSegments,
+  isErrorLine,
+  getCustomHighlightRanges,
+  getErrorCodeDescForLine,
+  getErrorCodeSourceRange,
+} from "../utils/errorCodePatterns";
 import uploadSvg from "../assets/上传.svg";
 
 const PLUGIN_DOWNLOAD_URL = "https://dev.bairuitech.cn:18036/loganalyzer/plugin/log-analyze.zip";
@@ -1160,6 +1203,58 @@ function getSearchPattern() {
   return str;
 }
 
+/** 查找时拼在行后的「中文说明」分隔符（正文里几乎不会出现） */
+const FIND_DESC_SEP = "\uFFF9";
+
+/**
+ * 将「正文+虚拟说明」上的匹配区间分类：
+ * - 落在正文：高亮正文 [start,end)
+ * - 落在说明：搜索结果里高亮中文 desc 子串；主日志「查找下一个」仍用 getErrorCodeSourceRange 落在错误码原文上
+ */
+function mapFindMatch(line, matchStart, matchEnd) {
+  const lineLen = line.length;
+  const desc = getErrorCodeDescForLine(line);
+  if (!desc) {
+    if (matchStart < 0 || matchEnd > lineLen || matchStart >= matchEnd) return null;
+    return { kind: "line", start: matchStart, end: matchEnd };
+  }
+  const tagStart = lineLen + FIND_DESC_SEP.length;
+  if (matchEnd <= lineLen) {
+    return { kind: "line", start: matchStart, end: matchEnd };
+  }
+  if (matchStart >= tagStart) {
+    const ds = Math.max(0, matchStart - tagStart);
+    const de = Math.min(desc.length, matchEnd - tagStart);
+    if (de <= ds) return null;
+    return { kind: "desc", descStart: ds, descEnd: de };
+  }
+  const ds = Math.max(0, matchStart - tagStart);
+  const de = Math.min(desc.length, matchEnd - tagStart);
+  if (de <= ds) return null;
+  return { kind: "desc", descStart: ds, descEnd: de };
+}
+
+function pushFindMatchFromMap(line, lineIndex, mapped, list) {
+  if (!mapped) return;
+  if (mapped.kind === "line") {
+    list.push({ lineIndex, start: mapped.start, end: mapped.end });
+    return;
+  }
+  const src = getErrorCodeSourceRange(line);
+  list.push({
+    lineIndex,
+    descStart: mapped.descStart,
+    descEnd: mapped.descEnd,
+    start: src ? src.start : line.length,
+    end: src ? src.end : line.length,
+  });
+}
+
+/** 搜索结果里是否已把中文说明拼进片段（避免与 n-tag 重复） */
+function rangesHasDescSearch(ranges) {
+  return (ranges || []).some((r) => r.descStart != null);
+}
+
 /** 在给定行数组中收集所有匹配位置（供当前文件与「查找所有打开文件」共用） */
 function collectMatchesInLines(lines) {
   const pattern = getSearchPattern();
@@ -1178,10 +1273,13 @@ function collectMatchesInLines(lines) {
     }
     lines.forEach((line, lineIndex) => {
       if (isLineFiltered(line)) return;
+      const desc = getErrorCodeDescForLine(line);
+      const full = desc ? line + FIND_DESC_SEP + desc : line;
       let m;
       re.lastIndex = 0;
-      while ((m = re.exec(line)) !== null) {
-        list.push({ lineIndex, start: m.index, end: m.index + m[0].length });
+      while ((m = re.exec(full)) !== null) {
+        const mapped = mapFindMatch(line, m.index, m.index + m[0].length);
+        pushFindMatchFromMap(line, lineIndex, mapped, list);
       }
     });
   } else {
@@ -1190,20 +1288,25 @@ function collectMatchesInLines(lines) {
     const wordBoundary = wholeWord ? /[\w\u4e00-\u9fa5]/ : null;
     lines.forEach((line, lineIndex) => {
       if (isLineFiltered(line)) return;
-      const hay = caseInsensitive ? line.toLowerCase() : line;
+      const desc = getErrorCodeDescForLine(line);
+      const full = desc ? line + FIND_DESC_SEP + desc : line;
+      const hay = caseInsensitive ? full.toLowerCase() : full;
       let pos = 0;
       let idx;
       while ((idx = hay.indexOf(needle, pos)) !== -1) {
+        const end = idx + needleLen;
         if (wholeWord) {
-          const before = idx === 0 ? null : line[idx - 1];
-          const after =
-            idx + needleLen >= line.length ? null : line[idx + needleLen];
+          const before = idx === 0 ? null : full[idx - 1];
+          const after = end >= full.length ? null : full[end];
           const okBefore = !before || !wordBoundary?.test(before);
           const okAfter = !after || !wordBoundary?.test(after);
-          if (okBefore && okAfter)
-            list.push({ lineIndex, start: idx, end: idx + needleLen });
+          if (okBefore && okAfter) {
+            const mapped = mapFindMatch(line, idx, end);
+            pushFindMatchFromMap(line, lineIndex, mapped, list);
+          }
         } else {
-          list.push({ lineIndex, start: idx, end: idx + needleLen });
+          const mapped = mapFindMatch(line, idx, end);
+          pushFindMatchFromMap(line, lineIndex, mapped, list);
         }
         pos = idx + 1;
       }
@@ -1284,6 +1387,11 @@ function getSelectionRangeInLine(lineIndex) {
   return { start: r.start, end: r.end };
 }
 
+/** 若该行包含已知 AnyChat 错误码，返回其说明文案用于 n-tag，否则返回 null */
+function getErrorCodeTag(line) {
+  return getErrorCodeDescForLine(line);
+}
+
 function findCount() {
   if (!(findTarget.value ?? "").trim()) {
     findCountResult.value = 0;
@@ -1310,11 +1418,17 @@ function matchListToLines(matchList, linesSource) {
         ranges: [],
       });
     }
-    lineMap.get(m.lineIndex).ranges.push({ start: m.start, end: m.end });
+    if (m.descStart != null) {
+      lineMap.get(m.lineIndex).ranges.push({ descStart: m.descStart, descEnd: m.descEnd });
+    } else {
+      lineMap.get(m.lineIndex).ranges.push({ start: m.start, end: m.end });
+    }
   });
   const lines = Array.from(lineMap.values()).sort((a, b) => a.lineIndex - b.lineIndex);
   lines.forEach((row) => {
-    row.ranges.sort((a, b) => a.start - b.start);
+    const lineRs = (row.ranges || []).filter((r) => r.descStart == null).sort((a, b) => a.start - b.start);
+    const descRs = (row.ranges || []).filter((r) => r.descStart != null).sort((a, b) => a.descStart - b.descStart);
+    row.ranges = [...lineRs, ...descRs];
   });
   return lines;
 }
@@ -1417,11 +1531,30 @@ function getInvokeRanges(lineText) {
   return ranges;
 }
 
+/** 合并说明区内多段查找命中，便于拆片段 */
+function mergeDescSearchIntervals(descRanges) {
+  const sorted = [...descRanges].sort((a, b) => a.descStart - b.descStart);
+  const out = [];
+  for (const r of sorted) {
+    const lo = r.descStart;
+    const hi = r.descEnd;
+    if (!(hi > lo)) continue;
+    if (!out.length || lo > out[out.length - 1].descEnd) {
+      out.push({ descStart: lo, descEnd: hi });
+    } else {
+      out[out.length - 1].descEnd = Math.max(out[out.length - 1].descEnd, hi);
+    }
+  }
+  return out;
+}
+
 /** 将一行按搜索匹配 + Invoke + 自定义高亮 + 错误行拆成片段；重叠时搜索优先，命中为关键字时用组合类型保留字号字重 */
 function getSearchResultSegments(lineText, ranges, customKeywords) {
+  const lineRanges = (ranges || []).filter((r) => r.descStart == null && r.start != null && r.end != null);
+  const descSearchRanges = (ranges || []).filter((r) => r.descStart != null);
   const invokeRanges = getInvokeRanges(lineText);
   const customRanges = getCustomHighlightRanges(lineText, customKeywords || []);
-  const searchRanges = (ranges || []).map((r) => {
+  const searchRanges = lineRanges.map((r) => {
     let type = "search";
     if (invokeRanges.some((ir) => r.start < ir.end && r.end > ir.start)) type = "searchInvoke";
     else {
@@ -1446,6 +1579,25 @@ function getSearchResultSegments(lineText, ranges, customKeywords) {
     pos = end;
   }
   if (pos < lineText.length) segments.push({ text: lineText.slice(pos), highlight: defaultHighlight });
+
+  const descText = getErrorCodeDescForLine(lineText);
+  if (descText && descSearchRanges.length) {
+    const merged = mergeDescSearchIntervals(descSearchRanges);
+    const tailHi = defaultHighlight;
+    segments.push({ text: " · ", highlight: tailHi });
+    let dpos = 0;
+    for (const { descStart, descEnd } of merged) {
+      if (dpos < descStart) {
+        segments.push({ text: descText.slice(dpos, descStart), highlight: tailHi });
+      }
+      segments.push({ text: descText.slice(descStart, descEnd), highlight: "search" });
+      dpos = descEnd;
+    }
+    if (dpos < descText.length) {
+      segments.push({ text: descText.slice(dpos), highlight: tailHi });
+    }
+  }
+
   return segments.length ? segments : [{ text: lineText, highlight: defaultHighlight }];
 }
 
@@ -2229,8 +2381,8 @@ body.log-pan-active {
   padding-bottom: 12px;
 }
 
+/* 异常行序号：保留加粗，不加大字号 */
 .log-line-num--error {
-  font-size: 1.15em;
   font-weight: 700;
   color: #c00;
 }
@@ -2264,27 +2416,39 @@ body.log-pan-active {
   background-color: #c0c0c0;
 }
 
+/* 错误码说明标签，紧跟行内文字后 */
+.log-line-error-tag {
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: middle;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.log-line-error-tag .n-tag__content {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
 /* 双击/选中词所在整行背景 */
 .log-line-double-click {
   background-color: #e8e8ff;
 }
 
-/* 报错行：整行统一加粗加大，不允许被高亮改变字号字重 */
+/* 报错行：仅加粗，不加大字号 */
 .log-line.log-line-error {
-  /* font-size: 1.15em; */
-  font-size: 1em;
   font-weight: 700;
   color: #c00;
 }
 
-/* 异常捕获行内高亮：只允许改颜色和背景，字号字重强制保持加粗加大 */
+/* 异常行内高亮：只加粗，字号与行一致 */
 .log-line.log-line-error .log-highlight,
 .log-line.log-line-error .log-highlight-green,
 .log-line.log-line-error .log-highlight-current,
 .log-line.log-line-error .log-highlight-current-invoke,
 .log-line.log-line-error [class^="log-highlight-current-custom"],
 .log-line.log-line-error [class^="log-highlight-green-custom"] {
-  font-size: 1.15em !important;
+  font-size: inherit !important;
   font-weight: 700 !important;
 }
 
@@ -3211,6 +3375,21 @@ body.search-results-resizing {
   color: #111827;
 }
 
+/* 搜索结果：错误码中文说明，与主日志行尾标签一致 */
+.search-results-line-error-tag {
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: middle;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: normal;
+}
+
+.search-results-line-error-tag .n-tag__content {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
 /* 搜索结果：高亮只改颜色和背景 */
 .search-results-highlight,
 .search-results-error {
@@ -3269,16 +3448,15 @@ body.search-results-resizing {
   background-color: rgba(255, 0, 0, 0.08);
 }
 
-/* 搜索结果里的异常捕获行：整行加粗加大，只允许高亮改颜色和背景 */
+/* 搜索结果里的异常行：仅加粗，不加大字号 */
 .search-results-line-error {
   color: #c00;
-  font-size: 1.15em;
   font-weight: 700;
 }
 
 .search-results-line-error .search-results-highlight,
 .search-results-line-error .search-results-error {
-  font-size: 1.15em !important;
+  font-size: inherit !important;
   font-weight: 700 !important;
 }
 

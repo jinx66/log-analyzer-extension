@@ -1,13 +1,38 @@
 /**
  * 日志高亮规则：
- * - 各端 JS 捕获的异常行、或匹配 errorcode/error 正则的行：整行红底
+ * - 各端 JS 捕获的异常行、或匹配 errorcode/error 正则的行、或 Invoke 行尾 ) = 非0 返回值：整行红底
  * - 仅对出现的 “Invoke” 一词：深色 + 字号略大（不整行背景）
  * - 双击/选中文本后，当前日志中全部该词标绿
  * - 查找时，当前被查找到的词：黄色背景 + 红色字体
  */
 
-/** 匹配 errorcode/error 等错误码的正则，命中则整行标红（不含 )=数字 / = 数字，避免误伤正常返回值如 )=17475、= 20） */
-const ERROR_CODE_REGEX = /errorcode:[1-9]+|errorcode":[1-9]+|errorcode=[1-9]+|errorcode"=[1-9]+|error:[1-9]+|error":[1-9]+|error=[1-9]+|error"=[1-9]+/
+import { getAnyChatErrorInfo } from './anyChatErrorCodes.js'
+
+/** 非 0 错误码数值片段（不含 0、不含全 0） */
+const NON_ZERO_CODE = '-?(?:[1-9]\\d*)'
+
+/**
+ * 匹配 errorcode/error 等错误码（仅非 0 视为异常），命中则整行标红。
+ * 含：plain errorcode:209 / errorcode[209]、JSON "errorcode":"209" / "errorCode":20、
+ * 以及嵌套 JSON 字符串里的 \"errorcode\":\"209\"
+ */
+const ERROR_CODE_REGEX = new RegExp(
+  [
+    `\\b(?:errorcode|error)\\b\\s*(?::|=|\\[)\\s*${NON_ZERO_CODE}\\s*\\]?`,
+    // JSON：值可为 "209" 或 20 或 -1（:-1 前无 \\b）
+    `"(?:errorcode|errorCode)"\\s*:\\s*(?:"(${NON_ZERO_CODE})"|\\s*(${NON_ZERO_CODE})(?=\\s*[,}\\]]|$))`,
+    `\\\\"(?:errorcode|errorCode)\\\\"\\s*:\\s*\\\\"(${NON_ZERO_CODE})\\\\"`,
+    `'(?:errorcode|errorCode)'\\s*:\\s*'(${NON_ZERO_CODE})'`,
+  ].join('|'),
+  'i'
+)
+
+/** Invoke 行且行尾为 `) = 非0` 的 SDK 返回值，视为异常（如 SDKControl(...) = 20） */
+const INVOKE_TAIL_RETURN_REGEX = new RegExp(`\\)\\s*=\\s*${NON_ZERO_CODE}\\s*$`, 'i')
+
+function isInvokeNonZeroReturnLine(line) {
+  return /\bInvoke\b/i.test(line) && INVOKE_TAIL_RETURN_REGEX.test(line)
+}
 
 /** 各端错误捕获脚本的日志前缀，命中则整行标红 */
 const ERROR_CAPTURE_PREFIXES = [
@@ -21,10 +46,95 @@ const ERROR_CAPTURE_PREFIXES = [
   '[Common UnhandledRejection]',
 ]
 
+/** 异常相关关键词正则，命中则整行标红（如：failed） */
+const ERROR_KEYWORD_REGEX = /failed/
+
 export function isErrorLine(line) {
   if (!line || typeof line !== 'string') return false
   if (ERROR_CODE_REGEX.test(line)) return true
+  if (isInvokeNonZeroReturnLine(line)) return true
+  if (ERROR_KEYWORD_REGEX.test(line)) return true
   return ERROR_CAPTURE_PREFIXES.some((p) => line.includes(p))
+}
+
+/** 从行文本中提取 errorcode 后的数字，未匹配返回 null */
+export function extractErrorCodeFromLine(line) {
+  if (!line || typeof line !== 'string') return null
+  const patterns = [
+    /\berrorcode\b\s*(?::|=|\[)\s*(-?\d+)\s*\]?/gi,
+    /"(?:errorcode|errorCode)"\s*:\s*"(-?\d+)"/gi,
+    /"(?:errorcode|errorCode)"\s*:\s*(-?\d+)(?=\s*[,}\]])/gi,
+    /\\"(?:errorcode|errorCode)\\"\s*:\s*\\"(-?\d+)\\"/gi,
+    /'(?:errorcode|errorCode)'\s*:\s*'(-?\d+)'/gi,
+  ]
+  let fallbackZero = null
+  for (const re of patterns) {
+    re.lastIndex = 0
+    let m
+    while ((m = re.exec(line)) !== null) {
+      const raw = m[1] ?? m[2]
+      if (raw == null || raw === '') continue
+      const n = parseInt(raw, 10)
+      if (Number.isNaN(n)) continue
+      if (n !== 0) return n
+      fallbackZero = 0
+    }
+  }
+  if (/\bInvoke\b/i.test(line)) {
+    const m = line.match(new RegExp(`\\)\\s*=\\s*(${NON_ZERO_CODE})\\s*$`, 'i'))
+    if (m) {
+      const n = parseInt(m[1], 10)
+      if (!Number.isNaN(n)) return n
+    }
+  }
+  return fallbackZero
+}
+
+/** 与 extractErrorCodeFromLine 同源：返回映射到中文说明的错误码（0 或无映射不返回） */
+export function getErrorCodeDescForLine(line) {
+  const code = extractErrorCodeFromLine(line)
+  if (code == null || code === 0) return null
+  const info = getAnyChatErrorInfo(code)
+  return info?.desc ?? null
+}
+
+/**
+ * 当前行用于提取错误码的那段原文在 line 中的 [start, end)，供「匹配中文说明时」把高亮落到原文上。
+ * 与 extractErrorCodeFromLine 优先非 0 的规则一致。
+ */
+export function getErrorCodeSourceRange(line) {
+  if (!line || typeof line !== 'string') return null
+  const patterns = [
+    /\berrorcode\b\s*(?::|=|\[)\s*(-?\d+)\s*\]?/gi,
+    /"(?:errorcode|errorCode)"\s*:\s*"(-?\d+)"/gi,
+    /"(?:errorcode|errorCode)"\s*:\s*(-?\d+)(?=\s*[,}\]])/gi,
+    /\\"(?:errorcode|errorCode)\\"\s*:\s*\\"(-?\d+)\\"/gi,
+    /'(?:errorcode|errorCode)'\s*:\s*'(-?\d+)'/gi,
+  ]
+  for (const re of patterns) {
+    re.lastIndex = 0
+    let m
+    while ((m = re.exec(line)) !== null) {
+      const raw = m[1] ?? m[2]
+      if (raw == null || raw === '') continue
+      const n = parseInt(raw, 10)
+      if (Number.isNaN(n)) continue
+      if (n !== 0) {
+        return { start: m.index, end: m.index + m[0].length, code: n }
+      }
+    }
+  }
+  if (/\bInvoke\b/i.test(line)) {
+    const re = new RegExp(`\\)\\s*=\\s*(${NON_ZERO_CODE})\\s*$`, 'i')
+    const m = line.match(re)
+    if (m && m.index !== undefined) {
+      const n = parseInt(m[1], 10)
+      if (!Number.isNaN(n) && n !== 0) {
+        return { start: m.index, end: m.index + m[0].length, code: n }
+      }
+    }
+  }
+  return null
 }
 
 /**
