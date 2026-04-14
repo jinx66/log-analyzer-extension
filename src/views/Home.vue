@@ -32,7 +32,7 @@
           </template>
         </n-tab-pane>
       </n-tabs>
-      <div v-else class="top-tabs-empty">暂无日志，点击右下角「+」或拖拽文件到页面即可上传</div>
+      <!-- <div v-else class="top-tabs-empty">暂无日志：拖拽文件到主区域，或点开右下角「+」使用「上传日志」；限制见主区域或菜单「注意事项」。</div> -->
     </div>
 
     <!-- Tab 右键菜单 -->
@@ -161,9 +161,16 @@
           </div>
         </div>
       </div>
-      <!-- <div v-else class="log-empty">
-        <p>拖拽日志文件到此处上传</p>
-      </div> -->
+      <div v-else class="log-empty-hint">
+        <div class="log-empty-hint-card">
+          <div class="log-empty-hint-banner">
+            <span class="log-empty-hint-banner-text">注意事项</span>
+          </div>
+          <ul class="log-empty-hint-list">
+            <li v-for="(line, i) in uploadHelpBullets" :key="i">{{ line }}</li>
+          </ul>
+        </div>
+      </div>
       <input
         ref="fileInputRef"
         type="file"
@@ -178,6 +185,16 @@
   box-shadow: 0 2px 8px rgba(0,0,0,0.15);" position="relative" type="primary" menu-trigger="hover" :right="24" :bottom="24">
           <img src="/vite.svg" alt="" class="float-menu-icon" />
           <template #menu>
+            <n-float-button
+              class="float-notice-btn"
+              shape="square"
+              type="primary"
+              aria-label="查看上传与存储注意事项"
+              @click="uploadHelpVisible = true"
+            >
+              <img :src="uploadNoticeIcon" alt="" class="float-menu-icon float-notice-btn__icon" width="22" height="22" />
+              <span class="float-notice-btn__label">注意事项</span>
+            </n-float-button>
             <n-float-button style="background: #2080f0;;" shape="square" type="primary" @click="fileInputRef?.click()">
               <img :src="uploadSvg" alt="" class="float-menu-icon" />
               <span style="font-size: 8px;">上传日志</span>
@@ -463,7 +480,7 @@
                                 }"
                                 @click="onSearchResultRowClick(row.lineIndex, file.fileName)"
                               >
-                                <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                                <span class="search-results-line-num"><span class="search-results-line-num-label">行</span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
                                 <span class="search-results-line-content">
                                   <span
                                     v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
@@ -518,7 +535,7 @@
                               }"
                               @click="onSearchResultRowClick(row.lineIndex, file.fileName)"
                             >
-                              <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                              <span class="search-results-line-num"><span class="search-results-line-num-label">行</span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
                               <span class="search-results-line-content">
                                 <span
                                   v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
@@ -586,7 +603,7 @@
                             }"
                             @click="onSearchResultRowClick(row.lineIndex, entry.fileName)"
                           >
-                            <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                            <span class="search-results-line-num"><span class="search-results-line-num-label">行</span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
                             <span class="search-results-line-content">
                               <span
                                 v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
@@ -641,7 +658,7 @@
                           }"
                           @click="onSearchResultRowClick(row.lineIndex, entry.fileName)"
                         >
-                          <span class="search-results-line-num"><span class="search-results-line-num-label">行 </span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                          <span class="search-results-line-num"><span class="search-results-line-num-label">行</span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
                           <span class="search-results-line-content">
                             <span
                               v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
@@ -692,6 +709,44 @@
         </div>
       </Transition>
     </Teleport>
+
+    <!-- 上传与存储注意事项（任意时刻可通过右下角菜单打开） -->
+    <Teleport to="body">
+      <div
+        v-show="uploadHelpVisible"
+        class="upload-help-mask"
+        role="presentation"
+        @click.self="uploadHelpVisible = false"
+      >
+        <div
+          class="upload-help-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="upload-help-title"
+          @click.stop
+        >
+          <div class="upload-help-header">
+            <div class="upload-help-title-row">
+              <h2 id="upload-help-title" class="upload-help-title">注意事项</h2>
+            </div>
+            <button
+              type="button"
+              class="upload-help-close"
+              aria-label="关闭"
+              @click="uploadHelpVisible = false"
+            >
+              ×
+            </button>
+          </div>
+          <ul class="upload-help-list">
+            <li v-for="(line, i) in uploadHelpBullets" :key="i">{{ line }}</li>
+          </ul>
+          <div class="upload-help-footer">
+            <n-button type="primary" @click="uploadHelpVisible = false">知道了</n-button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -706,6 +761,7 @@ import {
   getErrorCodeSourceRange,
 } from "../utils/errorCodePatterns";
 import uploadSvg from "../assets/上传.svg";
+import uploadNoticeIcon from "../assets/upload-notice.png";
 
 const PLUGIN_DOWNLOAD_URL = "https://dev.bairuitech.cn:18036/loganalyzer/plugin/log-analyze.zip";
 
@@ -715,6 +771,8 @@ function onDownloadPlugin() {
 
 const findInputRef = ref(null);
 const logContentWrapRef = ref(null);
+/** 上传与存储注意事项弹层（与主区空态共用文案） */
+const uploadHelpVisible = ref(false);
 /** 虚拟滚动：单行高度(px)、上下预渲染行数 */
 const LOG_ROW_HEIGHT = 22;
 const LOG_OVERSCAN = 60;
@@ -722,6 +780,8 @@ const logVisibleStart = ref(0);
 const logVisibleEnd = ref(100);
 const files = ref([]);
 const selectedFile = ref(null);
+/** 每份日志独立缓存滚动位置，切换 tab 后可恢复查看区域 */
+const logScrollStateByFile = ref({});
 
 const activeTabName = computed(() => selectedFile.value?.name ?? null);
 
@@ -733,6 +793,7 @@ function onTabSelect(name) {
 async function onTabClose(name) {
   await deleteLogFromIndexedDB(name);
   files.value = files.value.filter((f) => f.name !== name);
+  delete logScrollStateByFile.value[name];
   if (selectedFile.value?.name === name) {
     const next = files.value[0] ?? null;
     selectedFile.value = next;
@@ -842,12 +903,14 @@ async function onTabContextAction(action) {
     await Promise.all(list.map((f) => deleteLogFromIndexedDB(f.name)));
     files.value = [];
     selectedFile.value = null;
+    logScrollStateByFile.value = {};
     return;
   }
   if (action === "left") {
     const toDelete = list.slice(0, idx).map((f) => f.name);
     await Promise.all(toDelete.map((n) => deleteLogFromIndexedDB(n)));
     files.value = list.slice(idx);
+    for (const fileName of toDelete) delete logScrollStateByFile.value[fileName];
     if (!selectedFile.value || toDelete.includes(selectedFile.value.name)) {
       selectedFile.value = files.value[0] ?? null;
     }
@@ -857,6 +920,7 @@ async function onTabContextAction(action) {
     const toDelete = list.slice(idx + 1).map((f) => f.name);
     await Promise.all(toDelete.map((n) => deleteLogFromIndexedDB(n)));
     files.value = list.slice(0, idx + 1);
+    for (const fileName of toDelete) delete logScrollStateByFile.value[fileName];
     if (!selectedFile.value || toDelete.includes(selectedFile.value.name)) {
       selectedFile.value = files.value[files.value.length - 1] ?? null;
     }
@@ -1657,23 +1721,40 @@ function onSearchResultRowClick(lineIndex, fileName) {
 }
 
 function onKeydown(e) {
+  if (e.key === "Escape" && uploadHelpVisible.value) {
+    uploadHelpVisible.value = false;
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key === "f") {
     e.preventDefault();
+    const fromSelection = (window.getSelection()?.toString() ?? "").trim();
+    if (fromSelection) findTarget.value = fromSelection;
     findDialogVisible.value = true;
-    nextTick(() => findInputRef.value?.focus());
   }
 }
 
-watch(selectedFile, (file) => {
-  if (file) {
-    nextTick(() => {
-      const wrap = logContentWrapRef.value;
-      if (wrap) {
-        wrap.scrollTop = 0;
-        wrap.scrollLeft = 0;
-      }
-    });
-  }
+function saveScrollPositionForFile(fileName) {
+  if (!fileName) return;
+  const wrap = logContentWrapRef.value;
+  if (!wrap) return;
+  logScrollStateByFile.value[fileName] = {
+    top: wrap.scrollTop,
+    left: wrap.scrollLeft,
+  };
+}
+
+function restoreScrollPositionForFile(fileName) {
+  const wrap = logContentWrapRef.value;
+  if (!wrap) return;
+  const saved = fileName ? logScrollStateByFile.value[fileName] : null;
+  wrap.scrollTop = saved?.top ?? 0;
+  wrap.scrollLeft = saved?.left ?? 0;
+  updateLogVisibleRange();
+}
+
+watch(selectedFile, (file, prevFile) => {
+  if (prevFile?.name) saveScrollPositionForFile(prevFile.name);
+  nextTick(() => restoreScrollPositionForFile(file?.name));
 });
 
 watch(findDialogVisible, async (visible) => {
@@ -1937,6 +2018,12 @@ function ensureLogLineInView(lineIndex) {
 function onLogContentScroll() {
   const wrap = logContentWrapRef.value;
   if (wrap) logWrapClientHeight.value = wrap.clientHeight;
+  if (selectedFile.value?.name) {
+    logScrollStateByFile.value[selectedFile.value.name] = {
+      top: wrap?.scrollTop ?? 0,
+      left: wrap?.scrollLeft ?? 0,
+    };
+  }
   updateLogVisibleRange();
 }
 
@@ -1976,6 +2063,14 @@ const LOGS_MAX = 10;
 const FILE_SIZE_LIMIT = 50 * 1024 * 1024;
 /** IndexedDB 占用上限 500MB（与 storage.estimate 的 usage 对比） */
 const INDEXEDDB_CAP = 500 * 1024 * 1024;
+
+/** 主区域空态与注意事项弹层共用（与 processUploadedFiles 校验一致） */
+const uploadHelpBullets = [
+  "将未加密的.log / .txt 拖到页面空白处，或点击右下角浮动菜单中的「上传日志」选择文件。",
+  `单文件不超过 ${Math.round(FILE_SIZE_LIMIT / (1024 * 1024))} MB。`,
+  `已用本地存储加上本次上传，合计超过约 ${Math.round(INDEXEDDB_CAP / (1024 * 1024))} MB 时，将无法继续上传。`,
+  "日志全文会载入内存，文件过大可能导致页面卡顿，请按机器配置酌情使用。",
+];
 
 function formatMB(bytes) {
   return (bytes / 1024 / 1024).toFixed(2) + " MB";
@@ -2290,6 +2385,162 @@ onUnmounted(() => {
   pointer-events: auto;
 }
 
+.log-empty-hint {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+}
+
+.log-empty-hint-card {
+  max-width: 620px;
+  padding: 0;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
+}
+
+.log-empty-hint-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px;
+  /* background: #2080f0; */
+}
+
+.log-empty-hint-banner-icon {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.log-empty-hint-banner-text {
+  font-size: 17px;
+  font-weight: 600;
+  color: #000;
+  letter-spacing: 0.02em;
+}
+
+.log-empty-hint-lead {
+  margin: 0;
+  padding: 18px 32px 12px;
+  font-size: 14px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.log-empty-hint-list {
+  margin: 0;
+  padding: 0 32px 28px 2.5rem;
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.65;
+}
+
+.log-empty-hint-list li {
+  margin-bottom: 6px;
+}
+
+.upload-help-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.upload-help-dialog {
+  width: 100%;
+  max-width: 620px;
+  max-height: min(90vh, 560px);
+  overflow: auto;
+  padding: 20px 22px 18px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+}
+
+.upload-help-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.upload-help-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.upload-help-title-icon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.upload-help-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+/* 覆盖全局 style.css 里 button 的 padding/字重，否则 × 会在浅色底里偏一角 */
+.upload-help-dialog .upload-help-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 -4px 0 0;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 6px;
+  box-sizing: border-box;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 0;
+  color: #64748b;
+  background: transparent !important;
+  cursor: pointer;
+}
+
+.upload-help-dialog .upload-help-close:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a;
+}
+
+.upload-help-list {
+  margin: 0 0 18px;
+  padding-left: 1.25rem;
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.65;
+}
+
+.upload-help-list li {
+  margin-bottom: 8px;
+}
+
+.upload-help-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .float-menu-icon {
   width: 22px;
   height: 22px;
@@ -2299,6 +2550,24 @@ onUnmounted(() => {
 
 .float-menu-icon--rotate180 {
   transform: rotate(180deg);
+}
+
+/* 与「上传日志」同主色，白字信息图标 */
+.float-notice-btn.n-float-button {
+  background: #2080f0 !important;
+}
+
+.float-notice-btn__icon {
+  display: block;
+}
+
+.float-notice-btn__label {
+  display: block;
+  margin-top: 2px;
+  font-size: 8px;
+  line-height: 1.15;
+  color: #fff;
+  text-align: center;
 }
 
 .log-viewer {
@@ -2351,15 +2620,21 @@ body.log-pan-active {
 
 .log-row-virtual {
   flex-shrink: 0;
-  overflow-x: visible;
-  overflow-y: hidden;
+  overflow: visible;
   box-sizing: border-box;
 }
 
 .log-line-num {
   flex-shrink: 0;
-  width: 52px;
-  padding: 0 8px 0 12px;
+  /* 横向滚动（含右键拖拽平移）时行号列冻结在左侧，正文从下方滑过 */
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  /* 固定槽宽 + 右对齐，避免 999→1000 时正文左右跳动（类似 Notepad 行号栏） */
+  width: 4.5rem;
+  min-width: 4.5rem;
+  max-width: 4.5rem;
+  padding: 0 8px 0 10px;
   line-height: 1.5;
   display: flex;
   align-items: center;
@@ -2367,9 +2642,11 @@ body.log-pan-active {
   box-sizing: border-box;
   background-color: #f0f0f0;
   border-right: 1px solid #c0c0c0;
+  box-shadow: 2px 0 6px rgba(0, 0, 0, 0.06);
   user-select: none;
   font-family: Consolas, "Courier New", monospace;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   color: #6e6e6e;
 }
 
@@ -3339,15 +3616,18 @@ body.search-results-resizing {
 }
 
 .search-results-list-virtual .search-results-line {
-  min-height: 28px;
   box-sizing: border-box;
 }
 
 .search-results-line {
-  padding: 0px 16px;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 0 16px;
   cursor: grab;
   white-space: pre;
   word-break: break-all;
+  gap: 0;
 }
 
 .search-results-line:hover {
@@ -3358,21 +3638,44 @@ body.search-results-resizing {
   background-color: #e8e8ff !important;
 }
 
+/* 「行」在左窄列；数字+冒号在槽内右对齐，紧贴右侧正文（不与「行」贴在一起） */
 .search-results-line-num {
-  margin-right: 8px;
+  display: grid;
+  grid-template-columns: 1.25em minmax(0, 1fr);
+  column-gap: 0;
+  align-items: baseline;
+  flex: 0 0 5rem;
+  width: 5rem;
+  min-width: 4rem;
+  max-width: 4rem;
+  padding-right: 0;
+  box-sizing: border-box;
   user-select: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .search-results-line-num-label {
+  justify-self: stretch;
+  text-align: center;
   color: #6b7280;
 }
 
 .search-results-line-num-num {
+  text-align: right;
+  justify-self: end;
   color: #ff8040;
 }
 
 .search-results-line-content {
+  flex: 1;
+  min-width: 0;
   color: #111827;
+}
+
+.search-results-line > .n-tag {
+  flex-shrink: 0;
+  align-self: flex-start;
 }
 
 /* 搜索结果：错误码中文说明，与主日志行尾标签一致 */
