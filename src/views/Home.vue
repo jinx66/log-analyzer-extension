@@ -71,25 +71,24 @@
             :style="{ height: logInnerHeight + 'px' }"
           >
             <div class="log-virtual-spacer" :style="{ height: visibleLogStart * LOG_ROW_HEIGHT + 'px' }" aria-hidden="true" />
-            <template v-for="(line, idx) in visibleLogSlice" :key="visibleLogStart + idx">
+            <template v-for="row in visibleLogSlice" :key="row.lineIndex">
             <div
               class="log-row log-row-virtual"
               :style="{
                 height: LOG_ROW_HEIGHT + 'px',
-                display: isLineFiltered(line) ? 'none' : undefined,
               }"
             >
               <span
                 class="log-line-num"
-                :class="{ 'log-line-num--error': isErrorLine(line) }"
+                :class="{ 'log-line-num--error': isErrorLine(row.lineText) }"
                 aria-hidden="true"
-              >{{ visibleLogStart + idx + 1 }}</span>
+              >{{ row.lineIndex + 1 }}</span>
               <div
                 class="log-line"
-                :data-line-index="visibleLogStart + idx"
+                :data-line-index="row.lineIndex"
                 :class="{
-                  'log-line-double-click': logHighlightLineIndex === visibleLogStart + idx,
-                  'log-line-error': isErrorLine(line),
+                  'log-line-double-click': logHighlightLineIndex === row.lineIndex,
+                  'log-line-error': isErrorLine(row.lineText),
                 }"
                 @click="onLogContentClick"
                 @mouseup="onLogContentMouseUp"
@@ -97,10 +96,10 @@
               >
                 <span
                   v-for="(seg, j) in getHighlightSegments(
-                    line,
+                    row.lineText,
                     selectedTerm,
-                    getCurrentFindRange(visibleLogStart + idx),
-                    getSelectionRangeInLine(visibleLogStart + idx),
+                    getCurrentFindRange(row.lineIndex),
+                    getSelectionRangeInLine(row.lineIndex),
                     customHighlightKeywords,
                   )"
                   :key="j"
@@ -145,19 +144,18 @@
                   >{{ seg.text }}</span
                 >
                 <n-tag
-                  v-if="getErrorCodeTag(line)"
+                  v-if="getErrorCodeTag(row.lineText)"
                   :bordered="false"
                   type="error"
                   size="small"
                   class="log-line-error-tag"
                 >
-                  {{ getErrorCodeTag(line) }}
+                  {{ getErrorCodeTag(row.lineText) }}
                 </n-tag>
               </div>
             </div>
             </template>
             <div class="log-virtual-spacer" :style="{ height: (logLineCount - visibleLogEnd) * LOG_ROW_HEIGHT + 'px' }" aria-hidden="true" />
-            <div class="log-virtual-spacer log-bottom-padding" :style="{ height: logWrapClientHeight + 'px' }" aria-hidden="true" />
           </div>
         </div>
       </div>
@@ -463,12 +461,18 @@
                         <div
                           class="search-results-list"
                           :class="{ 'search-results-list-virtual': file.lines.length > SEARCH_VIRTUAL_THRESHOLD }"
-                          :style="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? { maxHeight: Math.max(100, searchResultsPanelHeight - 120) + 'px', overflowY: 'auto' } : {}"
-                          :data-search-list-key="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? getSearchListKey(entry.id, file.fileName) : null"
+                          :style="{ maxHeight: Math.max(100, searchResultsPanelHeight - 120) + 'px', overflowY: 'auto' }"
+                          :data-search-list-key="getSearchListKey(entry.id, file.fileName)"
                           @scroll="file.lines.length > SEARCH_VIRTUAL_THRESHOLD ? onSearchListScroll($event, entry.id, file.fileName, file.lines.length) : null"
                         >
                           <template v-if="file.lines.length > SEARCH_VIRTUAL_THRESHOLD">
-                            <div class="search-results-list-inner" :style="{ height: file.lines.length * SEARCH_ROW_HEIGHT + 'px' }">
+                            <div
+                              class="search-results-list-inner"
+                              :style="{
+                                height: file.lines.length * SEARCH_ROW_HEIGHT + 'px',
+                                minWidth: getSearchListMinWidthForVirtual(file.lines),
+                              }"
+                            >
                               <div class="search-results-virtual-spacer" :style="{ height: getSearchVisibleSlice(entry.id, file.fileName, file.lines).start * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
                               <div
                                 v-for="row in getSearchVisibleSlice(entry.id, file.fileName, file.lines).slice"
@@ -512,69 +516,71 @@
                                       'search-results-custom9': seg.highlight === 'custom9',
                                     }"
                                   >{{ seg.text }}</span>
+                                  <n-tag
+                                    v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
+                                    :bordered="false"
+                                    type="error"
+                                    size="small"
+                                    class="search-results-line-error-tag"
+                                  >{{ getErrorCodeTag(row.lineText) }}</n-tag>
                                 </span>
-                                <n-tag
-                                  v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
-                                  :bordered="false"
-                                  type="error"
-                                  size="small"
-                                  class="search-results-line-error-tag"
-                                >{{ getErrorCodeTag(row.lineText) }}</n-tag>
                               </div>
                               <div class="search-results-virtual-spacer" :style="{ height: (file.lines.length - getSearchVisibleSlice(entry.id, file.fileName, file.lines).end) * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
                             </div>
                           </template>
                           <template v-else>
-                            <div
-                              v-for="row in file.lines"
-                              :key="file.fileName + '-' + row.lineIndex"
-                              class="search-results-line"
-                              :class="{
-                                'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === file.fileName,
-                                'search-results-line-error': isErrorLine(row.lineText),
-                              }"
-                              @click="onSearchResultRowClick(row.lineIndex, file.fileName)"
-                            >
-                              <span class="search-results-line-num"><span class="search-results-line-num-label">行</span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
-                              <span class="search-results-line-content">
-                                <span
-                                  v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
-                                  :key="j"
-                                    :class="{
-                                    'search-results-highlight': seg.highlight === 'search',
-                                    'search-results-highlight-invoke': seg.highlight === 'searchInvoke',
-                                    'search-results-highlight-custom0': seg.highlight === 'searchCustom0',
-                                    'search-results-highlight-custom1': seg.highlight === 'searchCustom1',
-                                    'search-results-highlight-custom2': seg.highlight === 'searchCustom2',
-                                    'search-results-highlight-custom3': seg.highlight === 'searchCustom3',
-                                    'search-results-highlight-custom4': seg.highlight === 'searchCustom4',
-                                    'search-results-highlight-custom5': seg.highlight === 'searchCustom5',
-                                    'search-results-highlight-custom6': seg.highlight === 'searchCustom6',
-                                    'search-results-highlight-custom7': seg.highlight === 'searchCustom7',
-                                    'search-results-highlight-custom8': seg.highlight === 'searchCustom8',
-                                    'search-results-highlight-custom9': seg.highlight === 'searchCustom9',
-                                    'search-results-invoke': seg.highlight === 'invoke',
-                                    'search-results-error': seg.highlight === 'error',
-                                    'search-results-custom0': seg.highlight === 'custom0',
-                                    'search-results-custom1': seg.highlight === 'custom1',
-                                    'search-results-custom2': seg.highlight === 'custom2',
-                                    'search-results-custom3': seg.highlight === 'custom3',
-                                    'search-results-custom4': seg.highlight === 'custom4',
-                                    'search-results-custom5': seg.highlight === 'custom5',
-                                    'search-results-custom6': seg.highlight === 'custom6',
-                                    'search-results-custom7': seg.highlight === 'custom7',
-                                    'search-results-custom8': seg.highlight === 'custom8',
-                                    'search-results-custom9': seg.highlight === 'custom9',
-                                  }"
-                                >{{ seg.text }}</span>
-                              </span>
-                              <n-tag
-                                v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
-                                :bordered="false"
-                                type="error"
-                                size="small"
-                                class="search-results-line-error-tag"
-                              >{{ getErrorCodeTag(row.lineText) }}</n-tag>
+                            <div class="search-results-list-inner">
+                              <div
+                                v-for="row in file.lines"
+                                :key="file.fileName + '-' + row.lineIndex"
+                                class="search-results-line"
+                                :class="{
+                                  'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === file.fileName,
+                                  'search-results-line-error': isErrorLine(row.lineText),
+                                }"
+                                @click="onSearchResultRowClick(row.lineIndex, file.fileName)"
+                              >
+                                <span class="search-results-line-num"><span class="search-results-line-num-label">行</span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                                <span class="search-results-line-content">
+                                  <span
+                                    v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
+                                    :key="j"
+                                      :class="{
+                                      'search-results-highlight': seg.highlight === 'search',
+                                      'search-results-highlight-invoke': seg.highlight === 'searchInvoke',
+                                      'search-results-highlight-custom0': seg.highlight === 'searchCustom0',
+                                      'search-results-highlight-custom1': seg.highlight === 'searchCustom1',
+                                      'search-results-highlight-custom2': seg.highlight === 'searchCustom2',
+                                      'search-results-highlight-custom3': seg.highlight === 'searchCustom3',
+                                      'search-results-highlight-custom4': seg.highlight === 'searchCustom4',
+                                      'search-results-highlight-custom5': seg.highlight === 'searchCustom5',
+                                      'search-results-highlight-custom6': seg.highlight === 'searchCustom6',
+                                      'search-results-highlight-custom7': seg.highlight === 'searchCustom7',
+                                      'search-results-highlight-custom8': seg.highlight === 'searchCustom8',
+                                      'search-results-highlight-custom9': seg.highlight === 'searchCustom9',
+                                      'search-results-invoke': seg.highlight === 'invoke',
+                                      'search-results-error': seg.highlight === 'error',
+                                      'search-results-custom0': seg.highlight === 'custom0',
+                                      'search-results-custom1': seg.highlight === 'custom1',
+                                      'search-results-custom2': seg.highlight === 'custom2',
+                                      'search-results-custom3': seg.highlight === 'custom3',
+                                      'search-results-custom4': seg.highlight === 'custom4',
+                                      'search-results-custom5': seg.highlight === 'custom5',
+                                      'search-results-custom6': seg.highlight === 'custom6',
+                                      'search-results-custom7': seg.highlight === 'custom7',
+                                      'search-results-custom8': seg.highlight === 'custom8',
+                                      'search-results-custom9': seg.highlight === 'custom9',
+                                    }"
+                                  >{{ seg.text }}</span>
+                                  <n-tag
+                                    v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
+                                    :bordered="false"
+                                    type="error"
+                                    size="small"
+                                    class="search-results-line-error-tag"
+                                  >{{ getErrorCodeTag(row.lineText) }}</n-tag>
+                                </span>
+                              </div>
                             </div>
                           </template>
                         </div>
@@ -586,12 +592,18 @@
                     <div
                       class="search-results-list"
                       :class="{ 'search-results-list-virtual': entry.lines.length > SEARCH_VIRTUAL_THRESHOLD }"
-                      :style="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? { maxHeight: Math.max(100, searchResultsPanelHeight - 120) + 'px', overflowY: 'auto' } : {}"
-                      :data-search-list-key="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? getSearchListKey(entry.id, entry.fileName) : null"
+                      :style="{ maxHeight: Math.max(100, searchResultsPanelHeight - 120) + 'px', overflowY: 'auto' }"
+                      :data-search-list-key="getSearchListKey(entry.id, entry.fileName)"
                       @scroll="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD ? onSearchListScroll($event, entry.id, entry.fileName, entry.lines.length) : null"
                     >
                       <template v-if="entry.lines.length > SEARCH_VIRTUAL_THRESHOLD">
-                        <div class="search-results-list-inner" :style="{ height: entry.lines.length * SEARCH_ROW_HEIGHT + 'px' }">
+                        <div
+                        class="search-results-list-inner"
+                        :style="{
+                          height: entry.lines.length * SEARCH_ROW_HEIGHT + 'px',
+                          minWidth: getSearchListMinWidthForVirtual(entry.lines),
+                        }"
+                      >
                           <div class="search-results-virtual-spacer" :style="{ height: getSearchVisibleSlice(entry.id, entry.fileName, entry.lines).start * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
                           <div
                             v-for="row in getSearchVisibleSlice(entry.id, entry.fileName, entry.lines).slice"
@@ -635,69 +647,71 @@
                                   'search-results-custom9': seg.highlight === 'custom9',
                                 }"
                               >{{ seg.text }}</span>
+                              <n-tag
+                                v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
+                                :bordered="false"
+                                type="error"
+                                size="small"
+                                class="search-results-line-error-tag"
+                              >{{ getErrorCodeTag(row.lineText) }}</n-tag>
                             </span>
-                            <n-tag
-                              v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
-                              :bordered="false"
-                              type="error"
-                              size="small"
-                              class="search-results-line-error-tag"
-                            >{{ getErrorCodeTag(row.lineText) }}</n-tag>
                           </div>
                           <div class="search-results-virtual-spacer" :style="{ height: (entry.lines.length - getSearchVisibleSlice(entry.id, entry.fileName, entry.lines).end) * SEARCH_ROW_HEIGHT + 'px' }" aria-hidden="true" />
                         </div>
                       </template>
                       <template v-else>
-                        <div
-                          v-for="row in entry.lines"
-                          :key="row.lineIndex"
-                          class="search-results-line"
-                          :class="{
-                            'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === entry.fileName,
-                            'search-results-line-error': isErrorLine(row.lineText),
-                          }"
-                          @click="onSearchResultRowClick(row.lineIndex, entry.fileName)"
-                        >
-                          <span class="search-results-line-num"><span class="search-results-line-num-label">行</span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
-                          <span class="search-results-line-content">
-                            <span
-                              v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
-                              :key="j"
-                                    :class="{
-                                    'search-results-highlight': seg.highlight === 'search',
-                                    'search-results-highlight-invoke': seg.highlight === 'searchInvoke',
-                                    'search-results-highlight-custom0': seg.highlight === 'searchCustom0',
-                                    'search-results-highlight-custom1': seg.highlight === 'searchCustom1',
-                                    'search-results-highlight-custom2': seg.highlight === 'searchCustom2',
-                                    'search-results-highlight-custom3': seg.highlight === 'searchCustom3',
-                                    'search-results-highlight-custom4': seg.highlight === 'searchCustom4',
-                                    'search-results-highlight-custom5': seg.highlight === 'searchCustom5',
-                                    'search-results-highlight-custom6': seg.highlight === 'searchCustom6',
-                                    'search-results-highlight-custom7': seg.highlight === 'searchCustom7',
-                                    'search-results-highlight-custom8': seg.highlight === 'searchCustom8',
-                                    'search-results-highlight-custom9': seg.highlight === 'searchCustom9',
-                                    'search-results-invoke': seg.highlight === 'invoke',
-                                    'search-results-error': seg.highlight === 'error',
-                                    'search-results-custom0': seg.highlight === 'custom0',
-                                'search-results-custom1': seg.highlight === 'custom1',
-                                'search-results-custom2': seg.highlight === 'custom2',
-                                'search-results-custom3': seg.highlight === 'custom3',
-                                'search-results-custom4': seg.highlight === 'custom4',
-                                'search-results-custom5': seg.highlight === 'custom5',
-                                'search-results-custom6': seg.highlight === 'custom6',
-                                'search-results-custom7': seg.highlight === 'custom7',
-                                'search-results-custom8': seg.highlight === 'custom8',
-                                'search-results-custom9': seg.highlight === 'custom9',
-                              }"
-                            >{{ seg.text }}</span>
-                          </span>
-                          <n-tag
-                            v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
-                            :bordered="false"
-                            type="error"
-                            size="small"
-                            class="search-results-line-error-tag"
-                          >{{ getErrorCodeTag(row.lineText) }}</n-tag>
+                        <div class="search-results-list-inner">
+                          <div
+                            v-for="row in entry.lines"
+                            :key="row.lineIndex"
+                            class="search-results-line"
+                            :class="{
+                              'search-results-line-active': searchResultsClickedLineIndex === row.lineIndex && searchResultsClickedFileName === entry.fileName,
+                              'search-results-line-error': isErrorLine(row.lineText),
+                            }"
+                            @click="onSearchResultRowClick(row.lineIndex, entry.fileName)"
+                          >
+                            <span class="search-results-line-num"><span class="search-results-line-num-label">行</span><span class="search-results-line-num-num">{{ row.lineNumber }}:</span></span>
+                            <span class="search-results-line-content">
+                              <span
+                                v-for="(seg, j) in getSearchResultSegments(row.lineText, row.ranges, customHighlightKeywords)"
+                                :key="j"
+                                      :class="{
+                                      'search-results-highlight': seg.highlight === 'search',
+                                      'search-results-highlight-invoke': seg.highlight === 'searchInvoke',
+                                      'search-results-highlight-custom0': seg.highlight === 'searchCustom0',
+                                      'search-results-highlight-custom1': seg.highlight === 'searchCustom1',
+                                      'search-results-highlight-custom2': seg.highlight === 'searchCustom2',
+                                      'search-results-highlight-custom3': seg.highlight === 'searchCustom3',
+                                      'search-results-highlight-custom4': seg.highlight === 'searchCustom4',
+                                      'search-results-highlight-custom5': seg.highlight === 'searchCustom5',
+                                      'search-results-highlight-custom6': seg.highlight === 'searchCustom6',
+                                      'search-results-highlight-custom7': seg.highlight === 'searchCustom7',
+                                      'search-results-highlight-custom8': seg.highlight === 'searchCustom8',
+                                      'search-results-highlight-custom9': seg.highlight === 'searchCustom9',
+                                      'search-results-invoke': seg.highlight === 'invoke',
+                                      'search-results-error': seg.highlight === 'error',
+                                      'search-results-custom0': seg.highlight === 'custom0',
+                                  'search-results-custom1': seg.highlight === 'custom1',
+                                  'search-results-custom2': seg.highlight === 'custom2',
+                                  'search-results-custom3': seg.highlight === 'custom3',
+                                  'search-results-custom4': seg.highlight === 'custom4',
+                                  'search-results-custom5': seg.highlight === 'custom5',
+                                  'search-results-custom6': seg.highlight === 'custom6',
+                                  'search-results-custom7': seg.highlight === 'custom7',
+                                  'search-results-custom8': seg.highlight === 'custom8',
+                                  'search-results-custom9': seg.highlight === 'custom9',
+                                }"
+                              >{{ seg.text }}</span>
+                              <n-tag
+                                v-if="getErrorCodeTag(row.lineText) && !rangesHasDescSearch(row.ranges)"
+                                :bordered="false"
+                                type="error"
+                                size="small"
+                                class="search-results-line-error-tag"
+                              >{{ getErrorCodeTag(row.lineText) }}</n-tag>
+                            </span>
+                          </div>
                         </div>
                       </template>
                     </div>
@@ -1070,6 +1084,12 @@ const SEARCH_RESULT_FILE_SEP = "::";
 const logHighlightLineIndex = ref(null);
 const searchResultsPanelHeight = ref(320);
 const searchResultsCollapseWrapRef = ref(null);
+/** 收起面板或收起某条折叠时写入，再次展开/打开面板后恢复滚动位置 */
+const searchResultsScrollCache = ref({
+  wrap: { top: 0, left: 0 },
+  /** @type Record<string, { top: number; left: number }> */
+  lists: {},
+});
 /** 搜索结果虚拟滚动：单行高度、预渲染行数、启用虚拟滚动的最小行数 */
 const SEARCH_ROW_HEIGHT = 28;
 const SEARCH_OVERSCAN = 30;
@@ -1500,6 +1520,7 @@ function matchListToLines(matchList, linesSource) {
 /** 点击「在当前文件中查找」：加入搜索历史并打开面板，只展开本次结果 */
 function findInCurrentFile() {
   if (!(findTarget.value ?? "").trim()) return;
+  resetSearchResultsScrollCache();
   addToFindHistory();
   collectFindMatches();
   const lines = matchListToLines(findMatchList, logLines.value);
@@ -1521,6 +1542,7 @@ function findInCurrentFile() {
 /** 点击「查找所有打开文件」：在所有 tab 中搜索，结果展示在搜索结果面板（多文件一条记录） */
 function findInAllOpenFiles() {
   if (!(findTarget.value ?? "").trim()) return;
+  resetSearchResultsScrollCache();
   addToFindHistory();
   const totalFilesSearched = files.value.length;
   if (totalFilesSearched === 0) return;
@@ -1574,12 +1596,14 @@ function removeSearchResultEntry(id) {
   searchResultsExpandedNames.value = searchResultsExpandedNames.value.filter((n) => n !== id);
   const prefix = id + SEARCH_RESULT_FILE_SEP;
   expandedSearchResultFileNames.value = expandedSearchResultFileNames.value.filter((n) => !n.startsWith(prefix));
+  pruneSearchResultsScrollCacheForEntryId(id);
 }
 
 function clearSearchResultsHistory() {
   searchResultsHistory.value = [];
   searchResultsExpandedNames.value = [];
   expandedSearchResultFileNames.value = [];
+  resetSearchResultsScrollCache();
 }
 
 /** Invoke 在行内的所有区间（与主日志一致，仅匹配 "Invoke"） */
@@ -1672,18 +1696,128 @@ function scrollToLogLine(lineIndex) {
   nextTick(() => {
     const total = logLines.value.length;
     if (lineIndex < 0 || lineIndex >= total) return;
+    const visiblePos = visibleLinePosByRealIndex.value.get(lineIndex);
+    if (visiblePos == null) return;
+    const renderedLineTop = visiblePos * LOG_ROW_HEIGHT;
     const panelH = searchResultsVisible.value && searchResultsPanelHeight.value > 0 ? searchResultsPanelHeight.value : 0;
     const wrapRect = wrap.getBoundingClientRect();
     const visibleBottom = panelH ? Math.min(wrapRect.bottom, window.innerHeight - panelH) : wrapRect.bottom;
     const visibleHeight = visibleBottom - wrapRect.top;
-    const targetScrollTop = lineIndex * LOG_ROW_HEIGHT - visibleHeight / 2 + LOG_ROW_HEIGHT / 2;
-    const maxScroll = Math.max(0, logInnerHeight.value - wrap.clientHeight);
+    const targetScrollTop = renderedLineTop - visibleHeight / 2 + LOG_ROW_HEIGHT / 2;
+    const maxScroll = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
     wrap.scrollTo({ top: Math.max(0, Math.min(maxScroll, targetScrollTop)), behavior: "smooth" });
+    requestAnimationFrame(() => {
+      const targetEl = wrap.querySelector(`.log-line[data-line-index="${lineIndex}"]`);
+      if (!targetEl) return;
+      const lineRect = targetEl.getBoundingClientRect();
+      const desiredCenterY = wrapRect.top + visibleHeight / 2;
+      const lineCenterY = lineRect.top + lineRect.height / 2;
+      const delta = lineCenterY - desiredCenterY;
+      if (Math.abs(delta) < 1) return;
+      const correctedTop = Math.max(0, Math.min(maxScroll, wrap.scrollTop + delta));
+      wrap.scrollTo({ top: correctedTop, behavior: "auto" });
+    });
   });
 }
 
 function getSearchListKey(entryId, fileName) {
   return fileName != null ? `${entryId}::${fileName}` : String(entryId);
+}
+
+/** 全文最长行字符数；虚拟列表 DOM 只有窗口行，需用其近似整表横向宽度 */
+function getSearchResultsLinesMaxTextLen(lines) {
+  if (!lines?.length) return 0;
+  let max = 0;
+  for (const row of lines) {
+    const n = (row.lineText ?? "").length;
+    if (n > max) max = n;
+  }
+  return max;
+}
+
+/** 虚拟列表仅部分行在 DOM，用全文最长行给 min-width 下限（与 CSS width:max-content 叠加） */
+function getSearchListMinWidthForVirtual(lines) {
+  const maxLen = getSearchResultsLinesMaxTextLen(lines);
+  if (maxLen <= 0) return undefined;
+  return `max(100%, calc(32px + 5rem + ${maxLen}ch + 6rem))`;
+}
+
+function clampSearchScroll(value, max) {
+  const n = Number.isFinite(value) ? value : 0;
+  return Math.max(0, Math.min(Math.max(0, max), n));
+}
+
+function findSearchListElByKey(wrap, key) {
+  if (!wrap || key == null) return null;
+  const nodes = wrap.querySelectorAll(".search-results-list[data-search-list-key]");
+  for (const el of nodes) {
+    if (el.getAttribute("data-search-list-key") === key) return el;
+  }
+  return null;
+}
+
+function applyScrollToSearchListEl(el, pos) {
+  if (!el || !pos) return;
+  const maxT = Math.max(0, el.scrollHeight - el.clientHeight);
+  const maxL = Math.max(0, el.scrollWidth - el.clientWidth);
+  el.scrollTop = clampSearchScroll(pos.top, maxT);
+  el.scrollLeft = clampSearchScroll(pos.left, maxL);
+}
+
+function captureSearchResultsPanelScroll() {
+  const wrap = searchResultsCollapseWrapRef.value;
+  if (!wrap) return;
+  const lists = { ...searchResultsScrollCache.value.lists };
+  wrap.querySelectorAll(".search-results-list[data-search-list-key]").forEach((el) => {
+    const key = el.getAttribute("data-search-list-key");
+    if (!key) return;
+    lists[key] = { top: el.scrollTop, left: el.scrollLeft };
+  });
+  searchResultsScrollCache.value = {
+    wrap: { top: wrap.scrollTop, left: wrap.scrollLeft },
+    lists,
+  };
+}
+
+function restoreSearchResultsPanelScroll() {
+  const wrap = searchResultsCollapseWrapRef.value;
+  if (!wrap || !searchResultsVisible.value) return;
+  const { wrap: w, lists } = searchResultsScrollCache.value;
+  const maxT = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
+  const maxL = Math.max(0, wrap.scrollWidth - wrap.clientWidth);
+  wrap.scrollTop = clampSearchScroll(w.top, maxT);
+  wrap.scrollLeft = clampSearchScroll(w.left, maxL);
+  for (const [key, pos] of Object.entries(lists)) {
+    const el = findSearchListElByKey(wrap, key);
+    if (el) applyScrollToSearchListEl(el, pos);
+  }
+}
+
+function resetSearchResultsScrollCache() {
+  searchResultsScrollCache.value = { wrap: { top: 0, left: 0 }, lists: {} };
+}
+
+function pruneSearchResultsScrollCacheForEntryId(entryId) {
+  const prefix = `${entryId}${SEARCH_RESULT_FILE_SEP}`;
+  const lists = { ...searchResultsScrollCache.value.lists };
+  for (const k of Object.keys(lists)) {
+    if (k.startsWith(prefix)) delete lists[k];
+  }
+  searchResultsScrollCache.value = { ...searchResultsScrollCache.value, lists };
+}
+
+function restoreSearchResultsListsForEntryIds(entryIds) {
+  const wrap = searchResultsCollapseWrapRef.value;
+  if (!wrap || !searchResultsVisible.value || !entryIds?.length) return;
+  const { lists } = searchResultsScrollCache.value;
+  for (const entryId of entryIds) {
+    const prefix = `${entryId}${SEARCH_RESULT_FILE_SEP}`;
+    for (const [key, pos] of Object.entries(lists)) {
+      if (!key.startsWith(prefix)) continue;
+      const el = findSearchListElByKey(wrap, key);
+      if (el) applyScrollToSearchListEl(el, pos);
+    }
+  }
 }
 
 function getSearchVisibleSlice(entryId, fileName, lines) {
@@ -1788,6 +1922,106 @@ watch(findHistoryDropdownShow, (show) => {
   };
   setTimeout(() => document.addEventListener("click", close), 0);
 });
+
+watch(
+  searchResultsVisible,
+  (visible) => {
+    if (!visible) captureSearchResultsPanelScroll();
+  },
+  { flush: "pre" }
+);
+
+watch(
+  searchResultsVisible,
+  (visible) => {
+    if (!visible) return;
+    nextTick(() => {
+      nextTick(() => restoreSearchResultsPanelScroll());
+    });
+  },
+  { flush: "post" }
+);
+
+watch(
+  searchResultsExpandedNames,
+  (names, prevNames) => {
+    const prev = prevNames ?? [];
+    const next = names ?? [];
+    const removed = prev.filter((id) => !next.includes(id));
+    if (!removed.length) return;
+    const wrap = searchResultsCollapseWrapRef.value;
+    if (!wrap || !searchResultsVisible.value) return;
+    const lists = { ...searchResultsScrollCache.value.lists };
+    for (const entryId of removed) {
+      const prefix = `${entryId}${SEARCH_RESULT_FILE_SEP}`;
+      wrap.querySelectorAll(".search-results-list[data-search-list-key]").forEach((el) => {
+        const key = el.getAttribute("data-search-list-key");
+        if (key && key.startsWith(prefix)) {
+          lists[key] = { top: el.scrollTop, left: el.scrollLeft };
+        }
+      });
+    }
+    searchResultsScrollCache.value = { ...searchResultsScrollCache.value, lists };
+  },
+  { flush: "pre" }
+);
+
+watch(
+  searchResultsExpandedNames,
+  (names, prevNames) => {
+    const prev = prevNames ?? [];
+    const next = names ?? [];
+    const added = next.filter((id) => !prev.includes(id));
+    if (!added.length) return;
+    nextTick(() => {
+      nextTick(() => restoreSearchResultsListsForEntryIds(added));
+    });
+  },
+  { flush: "post" }
+);
+
+watch(
+  expandedSearchResultFileNames,
+  (names, prevNames) => {
+    const prev = prevNames ?? [];
+    const next = names ?? [];
+    const removed = prev.filter((k) => !next.includes(k));
+    if (!removed.length) return;
+    const wrap = searchResultsCollapseWrapRef.value;
+    if (!wrap) return;
+    const lists = { ...searchResultsScrollCache.value.lists };
+    for (const listKey of removed) {
+      const el = findSearchListElByKey(wrap, listKey);
+      if (el) lists[listKey] = { top: el.scrollTop, left: el.scrollLeft };
+    }
+    searchResultsScrollCache.value = { ...searchResultsScrollCache.value, lists };
+  },
+  { flush: "pre" }
+);
+
+watch(
+  expandedSearchResultFileNames,
+  (names, prevNames) => {
+    const prev = prevNames ?? [];
+    const next = names ?? [];
+    const added = next.filter((k) => !prev.includes(k));
+    if (!added.length) return;
+    nextTick(() => {
+      nextTick(() => {
+        const wrap = searchResultsCollapseWrapRef.value;
+        if (!wrap || !searchResultsVisible.value) return;
+        const { lists } = searchResultsScrollCache.value;
+        for (const listKey of added) {
+          const pos = lists[listKey];
+          if (!pos) continue;
+          const el = findSearchListElByKey(wrap, listKey);
+          if (el) applyScrollToSearchListEl(el, pos);
+        }
+      });
+    });
+  },
+  { flush: "post" }
+);
 
 function centerFindDialog() {
   const w = window.innerWidth;
@@ -1973,27 +2207,42 @@ const logLines = computed(() => {
   return lines.length ? lines : [""];
 });
 
-const logLineCount = computed(() => logLines.value.length);
+const filteredLogLineIndices = computed(() => {
+  if (!filterKeywords.value.length) return logLines.value.map((_, idx) => idx);
+  const indices = [];
+  for (let i = 0; i < logLines.value.length; i += 1) {
+    if (!isLineFiltered(logLines.value[i])) indices.push(i);
+  }
+  return indices;
+});
+const visibleLinePosByRealIndex = computed(() => {
+  const map = new Map();
+  for (let i = 0; i < filteredLogLineIndices.value.length; i += 1) {
+    map.set(filteredLogLineIndices.value[i], i);
+  }
+  return map;
+});
+const logLineCount = computed(() => filteredLogLineIndices.value.length);
 
 /** 虚拟滚动可见行区间（含 overscan） */
 const visibleLogSlice = computed(() => {
   const start = Math.max(0, logVisibleStart.value);
-  const end = Math.min(logLines.value.length, logVisibleEnd.value);
-  return logLines.value.slice(start, end);
+  const end = Math.min(logLineCount.value, logVisibleEnd.value);
+  return filteredLogLineIndices.value.slice(start, end).map((lineIndex) => ({
+    lineIndex,
+    lineText: logLines.value[lineIndex] ?? "",
+  }));
 });
 const visibleLogStart = computed(() => Math.max(0, logVisibleStart.value));
-const visibleLogEnd = computed(() => Math.min(logLines.value.length, logVisibleEnd.value));
-/** 日志滚动区域可视高度，用于底部「一页」空白 */
-const logWrapClientHeight = ref(400);
+const visibleLogEnd = computed(() => Math.min(logLineCount.value, logVisibleEnd.value));
 const logInnerHeight = computed(
-  () => logLines.value.length * LOG_ROW_HEIGHT + logWrapClientHeight.value
+  () => logLineCount.value * LOG_ROW_HEIGHT
 );
 
 function updateLogVisibleRange() {
   const wrap = logContentWrapRef.value;
-  const total = logLines.value.length;
+  const total = logLineCount.value;
   if (!wrap) return;
-  if (wrap.clientHeight) logWrapClientHeight.value = wrap.clientHeight;
   if (total === 0) return;
   const scrollTop = wrap.scrollTop;
   const clientHeight = wrap.clientHeight;
@@ -2007,17 +2256,17 @@ function updateLogVisibleRange() {
 }
 
 function ensureLogLineInView(lineIndex) {
-  const total = logLines.value.length;
-  if (lineIndex < 0 || lineIndex >= total) return;
-  const start = Math.max(0, lineIndex - LOG_OVERSCAN);
-  const end = Math.min(total, lineIndex + 1 + LOG_OVERSCAN);
+  const visiblePos = visibleLinePosByRealIndex.value.get(lineIndex);
+  if (visiblePos == null) return;
+  const total = logLineCount.value;
+  const start = Math.max(0, visiblePos - LOG_OVERSCAN);
+  const end = Math.min(total, visiblePos + 1 + LOG_OVERSCAN);
   logVisibleStart.value = start;
   logVisibleEnd.value = end;
 }
 
 function onLogContentScroll() {
   const wrap = logContentWrapRef.value;
-  if (wrap) logWrapClientHeight.value = wrap.clientHeight;
   if (selectedFile.value?.name) {
     logScrollStateByFile.value[selectedFile.value.name] = {
       top: wrap?.scrollTop ?? 0,
@@ -2028,6 +2277,16 @@ function onLogContentScroll() {
 }
 
 watch(logLines, () => {
+  logVisibleStart.value = 0;
+  logVisibleEnd.value = 100;
+  nextTick(updateLogVisibleRange);
+});
+watch(filteredLogLineIndices, () => {
+  const wrap = logContentWrapRef.value;
+  if (wrap) {
+    const maxScrollTop = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
+    if (wrap.scrollTop > maxScrollTop) wrap.scrollTop = maxScrollTop;
+  }
   logVisibleStart.value = 0;
   logVisibleEnd.value = 100;
   nextTick(updateLogVisibleRange);
@@ -3414,6 +3673,7 @@ body.log-pan-active {
   z-index: 9998;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 body.search-results-resizing {
@@ -3525,7 +3785,9 @@ body.search-results-resizing {
   min-height: 0;
   overflow-x: auto;
   overflow-y: auto;
-  padding: 8px 0;
+  /* 顶部留白，底部不留白，保证 x 轴滚动条贴着面板底边 */
+  padding: 8px 0 0;
+  scrollbar-gutter: stable;
 }
 
 .search-results-collapse-wrap .n-collapse .n-collapse-item .n-collapse-item__header {
@@ -3593,9 +3855,12 @@ body.search-results-resizing {
 
 .search-results-list {
   flex: 1;
-  overflow-x: auto;
+  position: relative;
+  /* x 轴滚动条固定在列表底部并预留稳定占位，不随内容高度变化“被移动” */
+  overflow-x: scroll;
   overflow-y: auto;
-  padding: 8px 0;
+  padding: 8px 0 0;
+  scrollbar-gutter: stable both-edges;
   font-family: Consolas, "Courier New", monospace;
   font-size: 13px;
   line-height: 1.5;
@@ -3603,10 +3868,19 @@ body.search-results-resizing {
 
 .search-results-list-virtual {
   max-height: 400px;
+  position: relative;
 }
 
+/*
+ * 必须 width:max-content + min-width:100%，不能用 width:100%：
+ * 否则内层被锁在视口宽度（约 1600px），子项 width:100% 与 max-content 形成循环，scrollWidth 永远上不去。
+ * 与「inline-block + min-width:100%」缩窄包内容同理，见主日志 .log-content-inner 的 min-width:max-content。
+ */
 .search-results-list-inner {
   position: relative;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
 }
 
 .search-results-virtual-spacer {
@@ -3623,6 +3897,8 @@ body.search-results-resizing {
   display: flex;
   flex-direction: row;
   align-items: flex-start;
+  position: relative;
+  box-sizing: border-box;
   padding: 0 16px;
   cursor: grab;
   white-space: pre;
@@ -3635,6 +3911,15 @@ body.search-results-resizing {
 }
 
 .search-results-line-active {
+  background-color: #e8e8ff !important;
+}
+
+.search-results-line-active .search-results-line-num,
+.search-results-line-active .search-results-line-content {
+  background-color: #e8e8ff !important;
+}
+
+.search-results-line.search-results-line-active:hover {
   background-color: #e8e8ff !important;
 }
 
@@ -3668,14 +3953,9 @@ body.search-results-resizing {
 }
 
 .search-results-line-content {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: min-content;
   color: #111827;
-}
-
-.search-results-line > .n-tag {
-  flex-shrink: 0;
-  align-self: flex-start;
 }
 
 /* 搜索结果：错误码中文说明，与主日志行尾标签一致 */
@@ -3685,12 +3965,14 @@ body.search-results-resizing {
   vertical-align: middle;
   font-size: 14px;
   font-weight: 700;
+  color: #c00;
   white-space: normal;
 }
 
 .search-results-line-error-tag .n-tag__content {
   font-size: inherit;
   font-weight: inherit;
+  color: inherit;
 }
 
 /* 搜索结果：高亮只改颜色和背景 */
